@@ -1,6 +1,10 @@
 # inbox-to-erp
 
-**An email lands in Gmail. About 5 seconds later, a draft document is waiting in the ERP for a person to approve.**
+**An email lands in Gmail. A few seconds later, a draft document is waiting in the ERP for a person to approve.**
+
+![Walkthrough: emails → n8n → ERPNext drafts](docs/walkthrough.gif)
+
+*60-second walkthrough ([MP4](docs/walkthrough.mp4)). The ERPNext screens are real screenshots of the demo.*
 
 This is an n8n workflow with an LLM. It reads incoming emails in Polish, German and English, including PDF attachments. It works out what each email is: an order, an inquiry, a supplier invoice, a complaint, or something else. It then creates a **draft** in ERPNext and a **draft** reply in Gmail.
 
@@ -82,7 +86,7 @@ docker exec inbox-to-erp-postgres-1 psql -U inbox -d inbox_log -c "select * from
 
 | Email | What ends up in ERPNext | Where to look |
 |---|---|---|
-| Supplier invoice | Draft **Purchase Invoice**. The tax ID (NIP) and bank account are checked with checksums, then against the Polish VAT white list (cached per day). If the account is not on the list, or differs from that supplier's earlier invoices, the invoice title starts with **HOLD** and the reason is in the remarks. | `/app/purchase-invoice` |
+| Supplier invoice | Draft **Purchase Invoice**. The tax ID (NIP) and bank account are checked with checksums, then against the Polish VAT white list (cached per day). If the account is not on the list, or differs from that supplier's earlier invoices, the invoice gets the tag **HOLD** and the reason is posted as a comment on it. | `/app/purchase-invoice` |
 | Inquiry | A **Lead** with the request in its notes, plus a draft reply. | `/app/lead` |
 | Complaint | An **Issue**, plus a draft reply. Every hour, issues open for more than 24 h get priority *High* and an escalation comment. | `/app/issue` |
 | Newsletter, auto-reply, unsure | No document. The email gets the Gmail label **"Do sprawdzenia"** (to check). | Gmail |
@@ -104,7 +108,7 @@ The test set has 12 emails: Polish, German and English, PDFs, a newsletter, an a
 | Correct classification | **12 / 12** |
 | Draft created in ERPNext | 10 / 10 business emails (the other 2 correctly sent to a human) |
 | Swapped-account invoice | caught as HOLD |
-| Time per email | 2–5 s with `grok-4-1-fast-non-reasoning` (≈ 46 s for all 12) |
+| Time per email | 2–5 s, 3.7 s on average, with `grok-4-1-fast-non-reasoning` |
 
 Run them yourself in n8n: open the workflow and click **Test: run test emails**.
 
@@ -114,8 +118,8 @@ You need Docker and Python 3.10+.
 
 ```bash
 cp .env.example .env                       # then set N8N_ENCRYPTION_KEY and POSTGRES_PASSWORD
+docker compose -p erpnext -f erpnext/pwd.yml up -d   # ERPNext on :8080 first: n8n joins its network (first start takes a few minutes)
 docker compose up -d                        # n8n on :5678, Postgres for the log
-docker compose -p erpnext -f erpnext/pwd.yml up -d   # ERPNext on :8080 (first start takes a few minutes)
 python scripts/seed_erpnext.py              # company, 32 items, customers, suppliers; writes ERP API keys into .env
 python scripts/build_workflow.py            # builds the workflow, creates ERP + Postgres credentials, imports and publishes it
 ```
@@ -124,6 +128,14 @@ Then add two credentials in the n8n UI (<http://localhost:5678>), and run `build
 
 - **Gmail OAuth2**: needs a Google Cloud OAuth client with the Gmail API enabled. Use a test account.
 - **An LLM key**: xAI by default.
+
+To start a demo from a clean state, and to re-record the walkthrough:
+
+```bash
+python scripts/reset_demo.py                # deletes the drafts, leads, issues and the log; seed data stays
+# n8n: click "Test: run test emails", then "Test: run SLA check now"
+python scripts/make_walkthrough.py          # docs/walkthrough.mp4 + .gif (needs Playwright + ffmpeg)
+```
 
 ## Switching the LLM
 

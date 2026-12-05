@@ -12,8 +12,7 @@ services:
       - TZ=${GENERIC_TIMEZONE}
       - WEBHOOK_URL=http://localhost:5678/
       - N8N_SECURE_COOKIE=false
-    extra_hosts:
-      - "host.docker.internal:host-gateway" # reach ERPNext on host :8080
+    networks: [default, erpnext]  # reach ERPNext directly as erpnext-frontend-1:8080 (host.docker.internal drops requests on Docker Desktop)
     volumes:
       - n8n_data:/home/node/.n8n
     depends_on:
@@ -32,6 +31,11 @@ services:
       - pg_data:/var/lib/postgresql/data
       - ./db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
       - ./db/wl_fixtures.sql:/docker-entrypoint-initdb.d/02-wl_fixtures.sql:ro
+
+networks:
+  erpnext:  # created by `docker compose -p erpnext -f erpnext/pwd.yml up -d`; start ERPNext first
+    external: true
+    name: erpnext_frappe_network
 
 volumes:
   n8n_data:

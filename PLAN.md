@@ -93,8 +93,8 @@ inbox-to-erp/
 ### M5 — Demo-ready (day 4)
 - [ ] 20 test emails (PL/DE/EN, messy PDFs, ambiguous cases) + a script that sends them to the test inbox.
 - [ ] Simple metrics from the log: emails processed, % automatic vs human, avg time, avg cost per email.
-- [ ] Export workflows to `workflows/`, verify no secrets.
-- [ ] Then (only then): README with diagram, how to run in 3 commands, risks and limits, 60–90 s video.
+- [x] Export workflows to `workflows/`, verify no secrets.
+- [x] Then (only then): README with diagram, how to run in 3 commands, risks and limits, 60–90 s video.
 
 ## Out of scope for now
 SAP, Peppol/KSeF, VIES, UI app, auth, deployment to cloud, auto-sending anything.

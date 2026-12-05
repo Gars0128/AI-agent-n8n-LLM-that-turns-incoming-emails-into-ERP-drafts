@@ -28,7 +28,7 @@ const today = new Date().toISOString().slice(0, 10);
 const date = s => (/^\d{4}-\d{2}-\d{2}$/.test(s || '') ? s : null);
 const supplier = sup ? sup.name : 'Dostawca do weryfikacji';
 const summary = `From e-mail "${ctx.subject}" (${ctx.sender}). Net ${o.net}, VAT ${o.vat}, gross ${o.gross} ${o.currency || 'PLN'}. Account ${nrb}.`;
-// ERPNext only allows "on hold" on submitted invoices and we never submit, so HOLD lives in the list-view title + remarks.
+// ERPNext only allows "on hold" on submitted invoices and we never submit, so HOLD lives in a tag (added after create), the title and the remarks.
 return [{ json: { nip, nrb, reasons, pi: {
   title: reasons.length ? `HOLD – ${supplier}` : supplier,
   supplier,

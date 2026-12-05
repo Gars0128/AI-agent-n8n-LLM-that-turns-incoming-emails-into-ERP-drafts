@@ -26,7 +26,7 @@ from make_test_pdf import make_pdf  # noqa: E402
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 N8N = "inbox-to-erp-n8n-1"
 WF_ID = "inboxToErpMain01"
-ERP = "http://host.docker.internal:8080"
+ERP = "http://erpnext-frontend-1:8080"  # shared Docker network, see docker-compose.yml
 WL_API = "https://wykazpodatnikowvat.mf.gov.pl/api"
 REVIEW_LABEL = "Do sprawdzenia"
 SLA_HOURS = 24
@@ -209,6 +209,13 @@ def build(cli_start=None):
            f"={{{{ [{NIP}, JSON.stringify($json), !!$json.result] }}}}", alwaysOutputData=True),
         code("Check invoice", (4940, 80), "lib-checks.js", "check-invoice.js", **CONTINUE),
         http("Create Purchase Invoice", (5160, 80), "POST", f"{ERP}/api/resource/Purchase%20Invoice", "={{ JSON.stringify($json.pi) }}", **CONTINUE),
+        if_true("HOLD?", (5380, 80), "={{ $('Check invoice').first().json.reasons.length > 0 && !!$json.data?.name }}"),
+        http("Tag HOLD", (5600, 0), "POST", f"{ERP}/api/method/frappe.desk.doctype.tag.tag.add_tag",  # tags show in list view and form
+             "={{ JSON.stringify({ tag: 'HOLD', dt: 'Purchase Invoice', dn: $json.data.name }) }}", **CONTINUE),
+        http("Comment HOLD reason", (5820, 0), "POST", f"{ERP}/api/resource/Comment",  # remarks are buried in a tab; the timeline is not
+             "={{ JSON.stringify({ comment_type: 'Comment', reference_doctype: 'Purchase Invoice', "
+             "reference_name: $('Create Purchase Invoice').first().json.data.name, "
+             "content: 'HOLD – do not pay before checking: ' + $('Check invoice').first().json.reasons.join('; ') }) }}", **CONTINUE),
         code("Invoice result", (6300, 80), "lib-result.js", "invoice-result.js"),
         # 3d. COMPLAINT
         http("Create Issue", (3400, 420), "POST", f"{ERP}/api/resource/Issue",
@@ -280,7 +287,7 @@ def build(cli_start=None):
         ("Extract invoice", "Get suppliers"), ("Get suppliers", "Get account history"), ("Get account history", "Get white list cache"),
         ("Get white list cache", "Cached?"), ("Cached?", "Check invoice", 0), ("Cached?", "Call white list", 1),
         ("Call white list", "Save white list cache"), ("Save white list cache", "Check invoice"),
-        ("Check invoice", "Create Purchase Invoice"), ("Create Purchase Invoice", "Invoice result"),
+        ("Check invoice", "Create Purchase Invoice"), ("Create Purchase Invoice", "HOLD?"), ("HOLD?", "Tag HOLD", 0), ("HOLD?", "Invoice result", 1), ("Tag HOLD", "Comment HOLD reason"), ("Comment HOLD reason", "Invoice result"),
         ("Create Issue", "Complaint result"),
         *[(r, "Needs a human?") for r in ("Order result", "Inquiry result", "Invoice result", "Complaint result", "Review result")],
         ("Needs a human?", "List labels", 0), ("Needs a human?", "Need reply draft?", 1),
