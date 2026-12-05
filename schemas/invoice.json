@@ -1,0 +1,16 @@
+{
+  "type": "object",
+  "properties": {
+    "supplier_name": {"type": "string"},
+    "nip": {"type": "string", "description": "Seller's NIP, digits only"},
+    "iban": {"type": "string", "description": "Seller's bank account exactly as on the invoice"},
+    "invoice_number": {"type": "string"},
+    "issue_date": {"type": "string", "description": "YYYY-MM-DD"},
+    "due_date": {"type": "string", "description": "YYYY-MM-DD, empty if not given"},
+    "net": {"type": "number"},
+    "vat": {"type": "number"},
+    "gross": {"type": "number"},
+    "currency": {"type": "string"}
+  },
+  "required": ["supplier_name", "nip", "iban", "invoice_number", "issue_date", "due_date", "net", "vat", "gross", "currency"]
+}

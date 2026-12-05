@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "properties": {
+    "contact_name": {"type": "string", "description": "Person who wrote, empty if unknown"},
+    "company_name": {"type": "string", "description": "Their company, empty if unknown"},
+    "summary_pl": {"type": "string", "description": "One or two sentences in Polish: what they ask about"}
+  },
+  "required": ["contact_name", "company_name", "summary_pl"]
+}

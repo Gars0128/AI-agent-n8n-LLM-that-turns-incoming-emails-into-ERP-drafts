@@ -66,14 +66,14 @@ def main() -> None:
     for it in seed["items"]:
         ensure("Item", it["item_code"], {
             "item_code": it["item_code"], "item_name": it["item_name"], "item_group": it["item_group"],
-            "stock_uom": it["stock_uom"], "standard_rate": it["rate"], "is_stock_item": 1,
+            "stock_uom": it["stock_uom"], "standard_rate": it["rate"], "is_stock_item": it.get("is_stock_item", 1),
         })
     print("Customers")
     for cu in seed["customers"]:
-        ensure("Customer", cu["customer_name"], {"customer_name": cu["customer_name"], "customer_type": "Company", "tax_id": cu["tax_id"]})
+        ensure("Customer", cu["customer_name"], {"customer_name": cu["customer_name"], "customer_type": "Company", "tax_id": cu["tax_id"] or None})
     print("Suppliers")
     for s in seed["suppliers"]:
-        ensure("Supplier", s["supplier_name"], {"supplier_name": s["supplier_name"], "supplier_type": "Company", "tax_id": s["tax_id"]})
+        ensure("Supplier", s["supplier_name"], {"supplier_name": s["supplier_name"], "supplier_type": "Company", "tax_id": s["tax_id"] or None})
 
     env = ROOT / ".env"
     lines = env.read_text(encoding="utf-8").splitlines() if env.exists() else []

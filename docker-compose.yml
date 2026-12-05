@@ -30,7 +30,8 @@ services:
       - POSTGRES_DB=${POSTGRES_DB}
     volumes:
       - pg_data:/var/lib/postgresql/data
-      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./db/wl_fixtures.sql:/docker-entrypoint-initdb.d/02-wl_fixtures.sql:ro
 
 volumes:
   n8n_data:

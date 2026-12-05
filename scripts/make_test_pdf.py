@@ -1,15 +1,21 @@
 """Write a minimal text PDF (no dependencies). Usage: python scripts/make_test_pdf.py <in.txt> <out.pdf>
 
-shortcut: one page, Helvetica, Latin-1 text only; switch to a real PDF library for multi-page or messy layouts (M5).
+shortcut: one page, Helvetica, Latin-1 only (Polish letters lose their accents); switch to a real PDF library for multi-page or messy layouts (M5).
 """
 import pathlib
 import sys
+import unicodedata
+
+
+def latin1(c: str) -> str:
+    """Standard PDF fonts have no Polish letters: keep the base letter (ż -> z, ł -> l)."""
+    return c if ord(c) < 256 else unicodedata.normalize("NFKD", {"ł": "l", "Ł": "L"}.get(c, c))[0]
 
 
 def make_pdf(lines: list[str]) -> bytes:
     esc = lambda s: s.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
     text = "BT /F1 11 Tf 14 TL 56 790 Td " + " ".join(f"({esc(l)}) Tj T*" for l in lines) + " ET"
-    stream = text.encode("latin-1")
+    stream = "".join(map(latin1, text)).encode("latin-1", "replace")
     objs = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",

@@ -1,57 +1,334 @@
 {
   "_note": "All companies, NIPs and IBANs are invented (checksums valid, not checked against real registers).",
-  "company": {"name": "TermoHurt Sp. z o.o.", "abbr": "TH", "country": "Poland", "currency": "PLN", "timezone": "Europe/Warsaw"},
-  "item_groups": ["Pompy ciepła", "Części zamienne", "Akcesoria"],
+  "company": {
+    "name": "TermoHurt Sp. z o.o.",
+    "abbr": "TH",
+    "country": "Poland",
+    "currency": "PLN",
+    "timezone": "Europe/Warsaw"
+  },
+  "item_groups": [
+    "Pompy ciepła",
+    "Części zamienne",
+    "Akcesoria",
+    "Usługi"
+  ],
   "items": [
-    {"item_code": "TH-HP-06M", "item_name": "Pompa ciepła powietrze-woda 6 kW monoblok", "item_group": "Pompy ciepła", "stock_uom": "Nos", "rate": 21900},
-    {"item_code": "TH-HP-08M", "item_name": "Pompa ciepła powietrze-woda 8 kW monoblok", "item_group": "Pompy ciepła", "stock_uom": "Nos", "rate": 24900},
-    {"item_code": "TH-HP-10M", "item_name": "Pompa ciepła powietrze-woda 10 kW monoblok", "item_group": "Pompy ciepła", "stock_uom": "Nos", "rate": 27900},
-    {"item_code": "TH-HP-12M", "item_name": "Pompa ciepła powietrze-woda 12 kW monoblok", "item_group": "Pompy ciepła", "stock_uom": "Nos", "rate": 31500},
-    {"item_code": "TH-HP-08S", "item_name": "Pompa ciepła powietrze-woda 8 kW split", "item_group": "Pompy ciepła", "stock_uom": "Nos", "rate": 26400},
-    {"item_code": "TH-HP-12S", "item_name": "Pompa ciepła powietrze-woda 12 kW split", "item_group": "Pompy ciepła", "stock_uom": "Nos", "rate": 33200},
-    {"item_code": "TH-HP-16S", "item_name": "Pompa ciepła powietrze-woda 16 kW split trójfazowa", "item_group": "Pompy ciepła", "stock_uom": "Nos", "rate": 39800},
-    {"item_code": "TH-GW-08", "item_name": "Gruntowa pompa ciepła 8 kW", "item_group": "Pompy ciepła", "stock_uom": "Nos", "rate": 34500},
-    {"item_code": "TH-GW-12", "item_name": "Gruntowa pompa ciepła 12 kW", "item_group": "Pompy ciepła", "stock_uom": "Nos", "rate": 41200},
-    {"item_code": "TH-CWU-200", "item_name": "Pompa ciepła do c.w.u. 200 l", "item_group": "Pompy ciepła", "stock_uom": "Nos", "rate": 7400},
-    {"item_code": "TH-CWU-300", "item_name": "Pompa ciepła do c.w.u. 300 l", "item_group": "Pompy ciepła", "stock_uom": "Nos", "rate": 8900},
-    {"item_code": "TH-SP-COMP-08", "item_name": "Sprężarka rotacyjna do pompy 8 kW", "item_group": "Części zamienne", "stock_uom": "Nos", "rate": 3200},
-    {"item_code": "TH-SP-COMP-12", "item_name": "Sprężarka scroll do pompy 12 kW", "item_group": "Części zamienne", "stock_uom": "Nos", "rate": 4600},
-    {"item_code": "TH-SP-FAN-450", "item_name": "Wentylator jednostki zewnętrznej 450 mm", "item_group": "Części zamienne", "stock_uom": "Nos", "rate": 680},
-    {"item_code": "TH-SP-EEV", "item_name": "Zawór rozprężny elektroniczny EEV", "item_group": "Części zamienne", "stock_uom": "Nos", "rate": 540},
-    {"item_code": "TH-SP-4WV", "item_name": "Zawór czterodrogowy", "item_group": "Części zamienne", "stock_uom": "Nos", "rate": 390},
-    {"item_code": "TH-SP-PHE-40", "item_name": "Płytowy wymiennik ciepła 40 płyt", "item_group": "Części zamienne", "stock_uom": "Nos", "rate": 1250},
-    {"item_code": "TH-SP-PCB-MAIN", "item_name": "Płyta główna sterownika jednostki zewnętrznej", "item_group": "Części zamienne", "stock_uom": "Nos", "rate": 1480},
-    {"item_code": "TH-SP-INV-08", "item_name": "Moduł inwertera 8 kW", "item_group": "Części zamienne", "stock_uom": "Nos", "rate": 1890},
-    {"item_code": "TH-SP-NTC-10K", "item_name": "Czujnik temperatury NTC 10k", "item_group": "Części zamienne", "stock_uom": "Nos", "rate": 45},
-    {"item_code": "TH-SP-PSW-HP", "item_name": "Presostat wysokiego ciśnienia", "item_group": "Części zamienne", "stock_uom": "Nos", "rate": 120},
-    {"item_code": "TH-SP-PUMP-25", "item_name": "Pompa obiegowa 25-60", "item_group": "Części zamienne", "stock_uom": "Nos", "rate": 610},
-    {"item_code": "TH-SP-FLOW", "item_name": "Przepływomierz obiegu grzewczego", "item_group": "Części zamienne", "stock_uom": "Nos", "rate": 330},
-    {"item_code": "TH-SP-HEATER-3", "item_name": "Grzałka elektryczna 3 kW", "item_group": "Części zamienne", "stock_uom": "Nos", "rate": 260},
-    {"item_code": "TH-AC-BUF-100", "item_name": "Bufor ciepła 100 l", "item_group": "Akcesoria", "stock_uom": "Nos", "rate": 1650},
-    {"item_code": "TH-AC-BRKT", "item_name": "Konsola ścienna pod jednostkę zewnętrzną", "item_group": "Akcesoria", "stock_uom": "Nos", "rate": 290},
-    {"item_code": "TH-AC-ANTIVIB", "item_name": "Podkładki antywibracyjne (komplet 4 szt.)", "item_group": "Akcesoria", "stock_uom": "Nos", "rate": 95},
-    {"item_code": "TH-AC-WIFI", "item_name": "Moduł WiFi do sterownika", "item_group": "Akcesoria", "stock_uom": "Nos", "rate": 420},
-    {"item_code": "TH-AC-GLYCOL-20", "item_name": "Glikol propylenowy 20 l", "item_group": "Akcesoria", "stock_uom": "Nos", "rate": 310},
-    {"item_code": "TH-AC-PIPE-16", "item_name": "Rura miedziana izolowana 1/2\" (metr)", "item_group": "Akcesoria", "stock_uom": "Nos", "rate": 38}
+    {
+      "item_code": "TH-HP-06M",
+      "item_name": "Pompa ciepła powietrze-woda 6 kW monoblok",
+      "item_group": "Pompy ciepła",
+      "stock_uom": "Nos",
+      "rate": 21900
+    },
+    {
+      "item_code": "TH-HP-08M",
+      "item_name": "Pompa ciepła powietrze-woda 8 kW monoblok",
+      "item_group": "Pompy ciepła",
+      "stock_uom": "Nos",
+      "rate": 24900
+    },
+    {
+      "item_code": "TH-HP-10M",
+      "item_name": "Pompa ciepła powietrze-woda 10 kW monoblok",
+      "item_group": "Pompy ciepła",
+      "stock_uom": "Nos",
+      "rate": 27900
+    },
+    {
+      "item_code": "TH-HP-12M",
+      "item_name": "Pompa ciepła powietrze-woda 12 kW monoblok",
+      "item_group": "Pompy ciepła",
+      "stock_uom": "Nos",
+      "rate": 31500
+    },
+    {
+      "item_code": "TH-HP-08S",
+      "item_name": "Pompa ciepła powietrze-woda 8 kW split",
+      "item_group": "Pompy ciepła",
+      "stock_uom": "Nos",
+      "rate": 26400
+    },
+    {
+      "item_code": "TH-HP-12S",
+      "item_name": "Pompa ciepła powietrze-woda 12 kW split",
+      "item_group": "Pompy ciepła",
+      "stock_uom": "Nos",
+      "rate": 33200
+    },
+    {
+      "item_code": "TH-HP-16S",
+      "item_name": "Pompa ciepła powietrze-woda 16 kW split trójfazowa",
+      "item_group": "Pompy ciepła",
+      "stock_uom": "Nos",
+      "rate": 39800
+    },
+    {
+      "item_code": "TH-GW-08",
+      "item_name": "Gruntowa pompa ciepła 8 kW",
+      "item_group": "Pompy ciepła",
+      "stock_uom": "Nos",
+      "rate": 34500
+    },
+    {
+      "item_code": "TH-GW-12",
+      "item_name": "Gruntowa pompa ciepła 12 kW",
+      "item_group": "Pompy ciepła",
+      "stock_uom": "Nos",
+      "rate": 41200
+    },
+    {
+      "item_code": "TH-CWU-200",
+      "item_name": "Pompa ciepła do c.w.u. 200 l",
+      "item_group": "Pompy ciepła",
+      "stock_uom": "Nos",
+      "rate": 7400
+    },
+    {
+      "item_code": "TH-CWU-300",
+      "item_name": "Pompa ciepła do c.w.u. 300 l",
+      "item_group": "Pompy ciepła",
+      "stock_uom": "Nos",
+      "rate": 8900
+    },
+    {
+      "item_code": "TH-SP-COMP-08",
+      "item_name": "Sprężarka rotacyjna do pompy 8 kW",
+      "item_group": "Części zamienne",
+      "stock_uom": "Nos",
+      "rate": 3200
+    },
+    {
+      "item_code": "TH-SP-COMP-12",
+      "item_name": "Sprężarka scroll do pompy 12 kW",
+      "item_group": "Części zamienne",
+      "stock_uom": "Nos",
+      "rate": 4600
+    },
+    {
+      "item_code": "TH-SP-FAN-450",
+      "item_name": "Wentylator jednostki zewnętrznej 450 mm",
+      "item_group": "Części zamienne",
+      "stock_uom": "Nos",
+      "rate": 680
+    },
+    {
+      "item_code": "TH-SP-EEV",
+      "item_name": "Zawór rozprężny elektroniczny EEV",
+      "item_group": "Części zamienne",
+      "stock_uom": "Nos",
+      "rate": 540
+    },
+    {
+      "item_code": "TH-SP-4WV",
+      "item_name": "Zawór czterodrogowy",
+      "item_group": "Części zamienne",
+      "stock_uom": "Nos",
+      "rate": 390
+    },
+    {
+      "item_code": "TH-SP-PHE-40",
+      "item_name": "Płytowy wymiennik ciepła 40 płyt",
+      "item_group": "Części zamienne",
+      "stock_uom": "Nos",
+      "rate": 1250
+    },
+    {
+      "item_code": "TH-SP-PCB-MAIN",
+      "item_name": "Płyta główna sterownika jednostki zewnętrznej",
+      "item_group": "Części zamienne",
+      "stock_uom": "Nos",
+      "rate": 1480
+    },
+    {
+      "item_code": "TH-SP-INV-08",
+      "item_name": "Moduł inwertera 8 kW",
+      "item_group": "Części zamienne",
+      "stock_uom": "Nos",
+      "rate": 1890
+    },
+    {
+      "item_code": "TH-SP-NTC-10K",
+      "item_name": "Czujnik temperatury NTC 10k",
+      "item_group": "Części zamienne",
+      "stock_uom": "Nos",
+      "rate": 45
+    },
+    {
+      "item_code": "TH-SP-PSW-HP",
+      "item_name": "Presostat wysokiego ciśnienia",
+      "item_group": "Części zamienne",
+      "stock_uom": "Nos",
+      "rate": 120
+    },
+    {
+      "item_code": "TH-SP-PUMP-25",
+      "item_name": "Pompa obiegowa 25-60",
+      "item_group": "Części zamienne",
+      "stock_uom": "Nos",
+      "rate": 610
+    },
+    {
+      "item_code": "TH-SP-FLOW",
+      "item_name": "Przepływomierz obiegu grzewczego",
+      "item_group": "Części zamienne",
+      "stock_uom": "Nos",
+      "rate": 330
+    },
+    {
+      "item_code": "TH-SP-HEATER-3",
+      "item_name": "Grzałka elektryczna 3 kW",
+      "item_group": "Części zamienne",
+      "stock_uom": "Nos",
+      "rate": 260
+    },
+    {
+      "item_code": "TH-AC-BUF-100",
+      "item_name": "Bufor ciepła 100 l",
+      "item_group": "Akcesoria",
+      "stock_uom": "Nos",
+      "rate": 1650
+    },
+    {
+      "item_code": "TH-AC-BRKT",
+      "item_name": "Konsola ścienna pod jednostkę zewnętrzną",
+      "item_group": "Akcesoria",
+      "stock_uom": "Nos",
+      "rate": 290
+    },
+    {
+      "item_code": "TH-AC-ANTIVIB",
+      "item_name": "Podkładki antywibracyjne (komplet 4 szt.)",
+      "item_group": "Akcesoria",
+      "stock_uom": "Nos",
+      "rate": 95
+    },
+    {
+      "item_code": "TH-AC-WIFI",
+      "item_name": "Moduł WiFi do sterownika",
+      "item_group": "Akcesoria",
+      "stock_uom": "Nos",
+      "rate": 420
+    },
+    {
+      "item_code": "TH-AC-GLYCOL-20",
+      "item_name": "Glikol propylenowy 20 l",
+      "item_group": "Akcesoria",
+      "stock_uom": "Nos",
+      "rate": 310
+    },
+    {
+      "item_code": "TH-AC-PIPE-16",
+      "item_name": "Rura miedziana izolowana 1/2\" (metr)",
+      "item_group": "Akcesoria",
+      "stock_uom": "Nos",
+      "rate": 38
+    },
+    {
+      "item_code": "TH-UNMATCHED",
+      "item_name": "Pozycja do weryfikacji (brak dopasowania)",
+      "item_group": "Usługi",
+      "stock_uom": "Nos",
+      "rate": 0,
+      "is_stock_item": 0
+    },
+    {
+      "item_code": "TH-COST",
+      "item_name": "Koszt z faktury (do rozksięgowania)",
+      "item_group": "Usługi",
+      "stock_uom": "Nos",
+      "rate": 0,
+      "is_stock_item": 0
+    }
   ],
   "customers": [
-    {"customer_name": "Instal-Bud Kowalczyk Sp. j.", "tax_id": "6260181591", "email": "zamowienia@instal-bud.example"},
-    {"customer_name": "EkoCiepło Serwis Sp. z o.o.", "tax_id": "1830166138", "email": "biuro@ekocieplo.example"},
-    {"customer_name": "Hydro-Term Wiśniewski", "tax_id": "2860913907", "email": "hydroterm@poczta.example"},
-    {"customer_name": "GreenHeat Polska Sp. z o.o.", "tax_id": "7030824620", "email": "orders@greenheat-pl.example"},
-    {"customer_name": "Termo-Dom Nowak s.c.", "tax_id": "9194821999", "email": "termodom@firma.example"},
-    {"customer_name": "Klimatech Zieliński", "tax_id": "8865797544", "email": "klimatech@mail.example"},
-    {"customer_name": "Wärmetechnik Brandt GmbH", "tax_id": "DE318274651", "email": "einkauf@waermetechnik-brandt.example"},
-    {"customer_name": "Heizung Krüger KG", "tax_id": "DE294511876", "email": "bestellung@heizung-krueger.example"},
-    {"customer_name": "Northfield Heating Ltd", "tax_id": "GB482917305", "email": "purchasing@northfield-heating.example"},
-    {"customer_name": "Baltic Energy Installers OÜ", "tax_id": "EE102938475", "email": "orders@baltic-energy.example"}
+    {
+      "customer_name": "Instal-Bud Kowalczyk Sp. j.",
+      "tax_id": "6260181591",
+      "email": "zamowienia@instal-bud.example"
+    },
+    {
+      "customer_name": "EkoCiepło Serwis Sp. z o.o.",
+      "tax_id": "1830166138",
+      "email": "biuro@ekocieplo.example"
+    },
+    {
+      "customer_name": "Hydro-Term Wiśniewski",
+      "tax_id": "2860913907",
+      "email": "hydroterm@poczta.example"
+    },
+    {
+      "customer_name": "GreenHeat Polska Sp. z o.o.",
+      "tax_id": "7030824620",
+      "email": "orders@greenheat-pl.example"
+    },
+    {
+      "customer_name": "Termo-Dom Nowak s.c.",
+      "tax_id": "9194821999",
+      "email": "termodom@firma.example"
+    },
+    {
+      "customer_name": "Klimatech Zieliński",
+      "tax_id": "8865797544",
+      "email": "klimatech@mail.example"
+    },
+    {
+      "customer_name": "Wärmetechnik Brandt GmbH",
+      "tax_id": "DE318274651",
+      "email": "einkauf@waermetechnik-brandt.example"
+    },
+    {
+      "customer_name": "Heizung Krüger KG",
+      "tax_id": "DE294511876",
+      "email": "bestellung@heizung-krueger.example"
+    },
+    {
+      "customer_name": "Northfield Heating Ltd",
+      "tax_id": "GB482917305",
+      "email": "purchasing@northfield-heating.example"
+    },
+    {
+      "customer_name": "Baltic Energy Installers OÜ",
+      "tax_id": "EE102938475",
+      "email": "orders@baltic-energy.example"
+    },
+    {
+      "customer_name": "Klient do weryfikacji",
+      "tax_id": "",
+      "email": ""
+    }
   ],
   "suppliers": [
-    {"supplier_name": "Komponenty Chłodnicze Mazur Sp. z o.o.", "tax_id": "4231948758", "iban": "PL65924402685995289078666617"},
-    {"supplier_name": "Transport-Ekspres Lewandowski", "tax_id": "8491186253", "iban": "PL43603137215901092815901396"},
-    {"supplier_name": "Elektro-Hurt Dąbrowski Sp. z o.o.", "tax_id": "3760189559", "iban": "PL39245957117777412154728038"},
-    {"supplier_name": "Biuro Rachunkowe Kamińska", "tax_id": "6979711479", "iban": "PL23528084148525388853933633"},
-    {"supplier_name": "Magazyny Logistyczne Wójcik Sp. z o.o.", "tax_id": "2049746501", "iban": "PL73875004743957551313735379"}
+    {
+      "supplier_name": "Komponenty Chłodnicze Mazur Sp. z o.o.",
+      "tax_id": "4231948758",
+      "iban": "PL65924402685995289078666617"
+    },
+    {
+      "supplier_name": "Transport-Ekspres Lewandowski",
+      "tax_id": "8491186253",
+      "iban": "PL43603137215901092815901396"
+    },
+    {
+      "supplier_name": "Elektro-Hurt Dąbrowski Sp. z o.o.",
+      "tax_id": "3760189559",
+      "iban": "PL39245957117777412154728038"
+    },
+    {
+      "supplier_name": "Biuro Rachunkowe Kamińska",
+      "tax_id": "6979711479",
+      "iban": "PL23528084148525388853933633"
+    },
+    {
+      "supplier_name": "Magazyny Logistyczne Wójcik Sp. z o.o.",
+      "tax_id": "2049746501",
+      "iban": "PL73875004743957551313735379"
+    },
+    {
+      "supplier_name": "Dostawca do weryfikacji",
+      "tax_id": "",
+      "iban": ""
+    }
   ],
   "_spare_iban_for_swapped_account_test": "PL48907511637265167612220297"
 }
