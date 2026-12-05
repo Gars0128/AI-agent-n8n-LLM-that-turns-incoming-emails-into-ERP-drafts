@@ -1,0 +1,342 @@
+{
+  "id": "inboxToErpMain01",
+  "name": "inbox-to-erp: classify + log",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "name": "Gmail Trigger",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {},
+        "options": {
+          "downloadAttachments": true
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000000"
+    },
+    {
+      "name": "Prepare email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// shortcut: only the first PDF attachment is read; loop over all attachments when emails start carrying several.\nreturn $input.all().map(item => {\n  const j = item.json, bin = item.binary || {};\n  const pdfKey = Object.keys(bin).find(k => bin[k].mimeType === 'application/pdf' || /\\.pdf$/i.test(bin[k].fileName || ''));\n  return {\n    json: {\n      source: 'gmail',\n      message_id: j.id,\n      received_at: j.date || null,\n      sender: (j.from && j.from.value && j.from.value[0] && j.from.value[0].address) || (j.from && j.from.text) || '',\n      subject: j.subject || '',\n      body: String(j.text || '').slice(0, 8000),\n      has_pdf: !!pdfKey,\n      t0: Date.now(),\n    },\n    binary: pdfKey ? { pdf: bin[pdfKey] } : undefined,\n  };\n});"
+      },
+      "id": "00000000-0000-4000-8000-000000000001"
+    },
+    {
+      "name": "Has PDF?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "has-pdf",
+              "leftValue": "={{ $json.has_pdf }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000002"
+    },
+    {
+      "name": "Extract PDF text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        -100
+      ],
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "pdf",
+        "options": {
+          "joinPages": true,
+          "keepSource": "json"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "id": "00000000-0000-4000-8000-000000000003"
+    },
+    {
+      "name": "Run 10 test emails",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        260
+      ],
+      "parameters": {},
+      "id": "00000000-0000-4000-8000-000000000004"
+    },
+    {
+      "name": "Load test emails",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        260
+      ],
+      "parameters": {
+        "jsCode": "const cases = [{\"message_id\": \"test-01\", \"expected_type\": \"ORDER\", \"sender\": \"zamowienia@instal-bud.example\", \"subject\": \"Zamówienie 2026/12/041\", \"body\": \"Dzień dobry,\\nproszę o realizację zamówienia:\\n- TH-HP-08M pompa ciepła 8 kW monoblok – 2 szt.\\n- TH-AC-BUF-100 bufor 100 l – 2 szt.\\n- podkładki antywibracyjne – 2 kpl.\\nDostawa do 15.12 na budowę w Swarzędzu.\\nPozdrawiam\\nMarek Kowalczyk, Instal-Bud\", \"pdf_text\": \"\"}, {\"message_id\": \"test-02\", \"expected_type\": \"ORDER\", \"sender\": \"einkauf@waermetechnik-brandt.example\", \"subject\": \"Bestellung BW-7781\", \"body\": \"Sehr geehrte Damen und Herren,\\nanbei unsere Bestellung als PDF. Bitte um Auftragsbestätigung.\\nMit freundlichen Grüßen\\nJana Brandt\", \"pdf_text\": \"Wärmetechnik Brandt GmbH\\nBESTELLUNG Nr. BW-7781  Datum: 03.12.2026\\nPos 1  Luft-Wasser-Wärmepumpe 12 kW Split  Menge 3 Stk\\nPos 2  Umwälzpumpe 25-60  Menge 6 Stk\\nPos 3  Propylenglykol 20 l  Menge 4 Kanister\\nGewünschter Liefertermin: KW 51\\nLieferadresse: Industriestraße 14, Cottbus\"}, {\"message_id\": \"test-03\", \"expected_type\": \"INQUIRY\", \"sender\": \"purchasing@northfield-heating.example\", \"subject\": \"Price and lead time for 16 kW split units\", \"body\": \"Hello,\\nwe are planning a project with about 20 houses in spring. Could you send us your price for the 16 kW three-phase split heat pump for 20 units, and the current lead time? Do you also offer WiFi modules for remote monitoring?\\nBest regards,\\nTom Harlow\", \"pdf_text\": \"\"}, {\"message_id\": \"test-04\", \"expected_type\": \"INQUIRY\", \"sender\": \"hydroterm@poczta.example\", \"subject\": \"pytanie o gruntową 12 kW\", \"body\": \"Witam, czy macie na stanie gruntową pompę 12 kW i jaka jest cena dla instalatora? Klient się jeszcze zastanawia, więc na razie tylko pytam. Wiśniewski\", \"pdf_text\": \"\"}, {\"message_id\": \"test-05\", \"expected_type\": \"COST_INVOICE\", \"sender\": \"faktury@komponenty-mazur.example\", \"subject\": \"Faktura FV/2026/11/0387\", \"body\": \"W załączeniu faktura za dostawę sprężarek. Termin płatności 14 dni.\\nKomponenty Chłodnicze Mazur Sp. z o.o.\", \"pdf_text\": \"FAKTURA VAT FV/2026/11/0387\\nData wystawienia: 28.11.2026  Termin płatności: 12.12.2026\\nSprzedawca: Komponenty Chłodnicze Mazur Sp. z o.o., NIP 4231948758\\nNabywca: TermoHurt Sp. z o.o.\\nSprężarka rotacyjna 8 kW  10 szt.  netto 24 000,00 PLN\\nVAT 23%: 5 520,00 PLN   Brutto: 29 520,00 PLN\\nRachunek: PL65 9244 0268 5995 2890 7866 6617\"}, {\"message_id\": \"test-06\", \"expected_type\": \"COST_INVOICE\", \"sender\": \"rozliczenia@transport-lewandowski.example\", \"subject\": \"Faktura za transport – listopad\", \"body\": \"Dzień dobry, przesyłam fakturę za usługi transportowe w listopadzie. Proszę o terminową płatność.\", \"pdf_text\": \"Transport-Ekspres Lewandowski NIP 8491186253\\nFaktura nr 11/2026/TR\\nUsługi transportowe 11.2026: 18 kursów\\nNetto 7 200,00 PLN, VAT 1 656,00 PLN, Brutto 8 856,00 PLN\\nKonto: PL43 6031 3721 5901 0928 1590 1396\"}, {\"message_id\": \"test-07\", \"expected_type\": \"COMPLAINT\", \"sender\": \"biuro@ekocieplo.example\", \"subject\": \"Reklamacja – pompa 10 kW błąd E7\", \"body\": \"Dzień dobry,\\npompa TH-HP-10M zamontowana 3 tygodnie temu u klienta w Lesznie pokazuje błąd E7 i wyłącza się w nocy. Klient nie ma ogrzewania. Prosimy o pilny kontakt serwisu i wymianę modułu na gwarancji.\\nEkoCiepło Serwis\", \"pdf_text\": \"\"}, {\"message_id\": \"test-08\", \"expected_type\": \"COMPLAINT\", \"sender\": \"bestellung@heizung-krueger.example\", \"subject\": \"Reklamation Lieferung 2026-11-20\", \"body\": \"Guten Tag,\\nin der Lieferung vom 20.11. war ein Plattenwärmetauscher beschädigt (Gehäuse eingedrückt) und statt 4 Wandkonsolen kamen nur 2. Bitte um Ersatz und Gutschrift.\\nKrüger\", \"pdf_text\": \"\"}, {\"message_id\": \"test-09\", \"expected_type\": \"OTHER\", \"sender\": \"newsletter@hvac-news.example\", \"subject\": \"Top 10 heat pump trends for 2027\", \"body\": \"Read our December newsletter: market outlook, new F-gas rules, and the best trade fairs to visit next year. Unsubscribe here.\", \"pdf_text\": \"\"}, {\"message_id\": \"test-10\", \"expected_type\": \"OTHER\", \"sender\": \"termodom@firma.example\", \"subject\": \"Automatyczna odpowiedź: Zamówienie\", \"body\": \"Dziękuję za wiadomość. Jestem na urlopie do 2 stycznia, w pilnych sprawach proszę dzwonić do biura.\", \"pdf_text\": \"\"}];\nreturn cases.map(c => ({ json: { ...c, source: 'test', received_at: null, has_pdf: !!c.pdf_text, t0: Date.now() } }));"
+      },
+      "id": "00000000-0000-4000-8000-000000000005"
+    },
+    {
+      "name": "Build classifier input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        80
+      ],
+      "parameters": {
+        "jsCode": "// Gmail+PDF items carry the PDF text in `text` (Extract From File); test items carry `pdf_text`.\nreturn $input.all().map(({ json: j }) => {\n  const pdf = String(j.pdf_text || (j.has_pdf ? j.text || '' : '')).slice(0, 8000);\n  return { json: {\n    source: j.source, message_id: j.message_id, received_at: j.received_at, sender: j.sender, subject: j.subject,\n    body: j.body, pdf_text: pdf, expected_type: j.expected_type || null, t0: j.t0,\n    llm_input: `From: ${j.sender}\\nSubject: ${j.subject}\\n\\n${j.body}` + (pdf ? `\\n\\n--- PDF attachment ---\\n${pdf}` : ''),\n  } };\n});"
+      },
+      "id": "00000000-0000-4000-8000-000000000006"
+    },
+    {
+      "name": "Classify email",
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1.2,
+      "position": [
+        1100,
+        80
+      ],
+      "parameters": {
+        "text": "={{ $json.llm_input }}",
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"type\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"ORDER\",\n        \"INQUIRY\",\n        \"COST_INVOICE\",\n        \"COMPLAINT\",\n        \"OTHER\"\n      ]\n    },\n    \"confidence\": {\n      \"type\": \"number\",\n      \"minimum\": 0,\n      \"maximum\": 1\n    },\n    \"language\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"pl\",\n        \"de\",\n        \"en\",\n        \"other\"\n      ]\n    },\n    \"reason\": {\n      \"type\": \"string\"\n    }\n  },\n  \"required\": [\n    \"type\",\n    \"confidence\",\n    \"language\",\n    \"reason\"\n  ]\n}",
+        "options": {
+          "systemPromptTemplate": "You classify incoming business emails for TermoHurt Sp. z o.o., a Polish wholesaler of heat pumps and spare parts.\nEmails arrive in Polish, German or English and may include text extracted from a PDF attachment.\n\nPick exactly one type:\n- ORDER: the sender wants to buy specific products now (purchase order, \"please deliver\", \"zamawiamy\", \"wir bestellen\"), usually with quantities.\n- INQUIRY: questions about products, prices, availability or a request for a quote, without a firm order.\n- COST_INVOICE: an invoice or bill that TermoHurt must PAY (faktura od dostawcy, Rechnung an uns), including transport, services, rent.\n- COMPLAINT: a problem with something already delivered or installed: defect, damage, wrong item, warranty claim (reklamacja, Reklamation).\n- OTHER: anything else: newsletters, spam, out-of-office replies, payment reminders without an invoice, internal chatter, job applications.\n\nRules:\n- Decide by what the sender wants TermoHurt to do, not by keywords alone.\n- An invoice issued BY TermoHurt to a customer is OTHER, not COST_INVOICE.\n- confidence is your probability (0.0 to 1.0) that the type is correct. Use below 0.8 when the email is ambiguous or mixes types.\n- language is the main language of the email: pl, de, en or other.\n- reason is one short sentence in English explaining the choice.\n"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "id": "00000000-0000-4000-8000-000000000007"
+    },
+    {
+      "name": "Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1100,
+        300
+      ],
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {
+          "temperature": 0
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000008"
+    },
+    {
+      "name": "Finalize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1360,
+        80
+      ],
+      "parameters": {
+        "jsCode": "const THRESHOLD = 0.8; // below this a human reviews the email\nreturn $input.all().map((item, i) => {\n  const src = $('Build classifier input').itemMatching(i).json;\n  const o = item.json.output;\n  const ok = !!(o && o.type);\n  const confidence = ok ? Number(o.confidence) : null;\n  const status = !ok ? 'error' : (o.type === 'OTHER' || confidence < THRESHOLD) ? 'needs_review' : 'classified';\n  return { json: {\n    message_id: src.message_id, source: src.source, received_at: src.received_at || null,\n    sender: src.sender, subject: src.subject, has_pdf: !!src.pdf_text,\n    type: ok ? o.type : null, confidence, language: ok ? o.language : null,\n    reason: ok ? o.reason : String(item.json.error || 'no classifier output').slice(0, 500),\n    expected_type: src.expected_type, status,\n    duration_ms: Date.now() - src.t0, // shortcut: measured per batch, so items in one poll share the wait\n  } };\n});"
+      },
+      "id": "00000000-0000-4000-8000-000000000009"
+    },
+    {
+      "name": "Log to Postgres",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1580,
+        80
+      ],
+      "parameters": {
+        "operation": "upsert",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "list",
+          "value": "email_log"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "message_id"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "pgLogLocal000001",
+          "name": "Postgres log"
+        }
+      },
+      "id": "00000000-0000-4000-8000-000000000010"
+    }
+  ],
+  "connections": {
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "Prepare email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare email": {
+      "main": [
+        [
+          {
+            "node": "Has PDF?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has PDF?": {
+      "main": [
+        [
+          {
+            "node": "Extract PDF text",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build classifier input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract PDF text": {
+      "main": [
+        [
+          {
+            "node": "Build classifier input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run 10 test emails": {
+      "main": [
+        [
+          {
+            "node": "Load test emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load test emails": {
+      "main": [
+        [
+          {
+            "node": "Build classifier input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build classifier input": {
+      "main": [
+        [
+          {
+            "node": "Classify email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify email": {
+      "main": [
+        [
+          {
+            "node": "Finalize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Finalize": {
+      "main": [
+        [
+          {
+            "node": "Log to Postgres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Classify email",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
