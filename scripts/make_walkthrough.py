@@ -6,6 +6,7 @@ Needs: playwright (python -m playwright install chromium), ffmpeg, ERPNext on :8
 """
 import base64
 import html
+import json
 import pathlib
 import subprocess
 import sys
@@ -23,7 +24,7 @@ FADE = 0.5
 
 LOG = {r[0]: r[1:] for r in (l.split("|") for l in subprocess.run(
     ["docker", "exec", "inbox-to-erp-postgres-1", "psql", "-U", "inbox", "-d", "inbox_log", "-At", "-c",
-     "select message_id, coalesce(type,''), status, coalesce(erp_doc,''), duration_ms from email_log order by message_id"],
+     "select message_id, coalesce(type,''), status, coalesce(erp_doc,''), duration_ms from email_log where capsule = 'termohurt' order by message_id"],
     capture_output=True, text=True, encoding="utf-8", check=True).stdout.splitlines() if l)}
 ALL = cap.tests(cap.load("termohurt"))
 CASES = [c for c in ALL if c["message_id"] != "pdf-brandt"]  # the PDF order gets its own first row
@@ -32,6 +33,11 @@ PDF_ORDER = next(c["pdf_text"] for c in ALL if c["message_id"] == "pdf-brandt")
 SO = LOG["pdf-brandt"][2].split()[-1]
 HOLD_PI = LOG["test-11"][2].split()[-1]
 ISSUE = LOG["test-07"][2].split()[-1]
+BIURO = [l.split("|") for l in subprocess.run(
+    ["docker", "exec", "inbox-to-erp-postgres-1", "psql", "-U", "inbox", "-d", "inbox_log", "-At", "-c",
+     "select id, supplier, invoice_no, gross, coalesce(hold_reason, '') from biuro_cost_invoices order by id"],
+    capture_output=True, text=True, encoding="utf-8", check=True).stdout.splitlines() if l]
+WF = json.loads((ROOT / "workflows/termohurt.json").read_text(encoding="utf-8"))
 e = html.escape
 
 CSS = """
@@ -90,6 +96,36 @@ def erp_shots(pw):
     return out
 
 
+def workflow_svg(wf, w=1184, h=540):
+    """The real generated n8n graph (main pipeline), one dot per node, coloured by what it talks to."""
+    keep = [n for n in wf["nodes"] if n["type"] != "n8n-nodes-base.stickyNote" and n["position"][1] < 500]
+    pos = {n["name"]: n["position"] for n in keep}
+    xs, ys = [p[0] for p in pos.values()], [p[1] for p in pos.values()]
+    kx, ky = (w - 160) / (max(xs) - min(xs)), (h - 130) / (max(ys) - min(ys))
+    at = lambda p: (140 + (p[0] - min(xs)) * kx, 70 + (p[1] - min(ys)) * ky)
+    kind = lambda t: ("#a855f7" if "langchain" in t else "#f97316" if "httpRequest" in t else "#22c55e" if "postgres" in t
+                      else "#ef4444" if "gmail" in t.lower() else "#38bdf8" if t.endswith(("if", "switch", "splitInBatches")) else "#94a3b8")
+    lines = []
+    for src, outs in wf["connections"].items():
+        for branch in (b for kind_ in outs.values() for b in kind_):
+            for c in branch or []:
+                if src in pos and c["node"] in pos:
+                    (x1, y1), (x2, y2) = at(pos[src]), at(pos[c["node"]])
+                    lines.append(f'<path d="M{x1:.0f},{y1:.0f} C{(x1 + x2) / 2:.0f},{y1:.0f} {(x1 + x2) / 2:.0f},{y2:.0f} {x2:.0f},{y2:.0f}" '
+                                 'stroke="#475569" stroke-width="1.6" fill="none"/>')
+    dots = "".join(f'<rect x="{at(p)[0] - 9:.0f}" y="{at(p)[1] - 9:.0f}" width="18" height="18" rx="4" fill="{kind(n["type"])}"/>'
+                   for n in keep for p in [n["position"]])
+    lane = lambda name, y: f'<text x="0" y="{at([0, y])[1] + 5:.0f}" fill="#e2e8f0" font-size="15" font-weight="600">{name}</text>'
+    lanes = "".join(lane(t, y) for t, y in [("Order", -1120), ("Inquiry", -820), ("Invoice", -520), ("Complaint", -220), ("Other → review", 80)])
+    bands = "".join(f'<text x="{at([x, 0])[0]:.0f}" y="24" fill="#38bdf8" font-size="16" font-weight="700" text-anchor="middle">{t}</text>'
+                    for t, x in [("intake", 300), ("classify (LLM)", 2000), ("extract → checks → act", 4300), ("review + log", 7800)])
+    legend = "".join(f'<rect x="{130 + i * 170}" y="{h - 22}" width="14" height="14" rx="3" fill="{c}"/>'
+                     f'<text x="{150 + i * 170}" y="{h - 10}" fill="#94a3b8" font-size="14">{t}</text>'
+                     for i, (c, t) in enumerate([("#a855f7", "LLM"), ("#f97316", "ERPNext API"), ("#22c55e", "Postgres"),
+                                                 ("#ef4444", "Gmail"), ("#38bdf8", "routing"), ("#94a3b8", "code")]))
+    return f'<svg width="{w}" height="{h}" font-family="Segoe UI, sans-serif">{"".join(lines)}{dots}{lanes}{bands}{legend}</svg>'
+
+
 def scenes(s):
     inbox_rows = [("einkauf@waermetechnik-brandt.example", "Bestellung BW-7790", True, "ORDER")] + [
         (c["sender"], c["subject"], bool(c.get("pdf_text")), c["expected_type"]) for c in CASES]
@@ -139,6 +175,8 @@ def scenes(s):
                    f'<div class="card mono" style="flex:1;padding:22px;font-size:14px;line-height:1.55;white-space:nowrap;overflow:hidden">{pdf_lines}</div>')),
         (6.5, page("2", "n8n reads, classifies and extracts", "One workflow; the LLM is one swappable node (Grok / Gemini / OpenAI / Ollama)",
                    f'<div style="width:100%;margin-top:60px">{flow}<div style="display:flex;gap:12px;margin-top:50px">{branches}</div></div>')),
+        (6.5, page("2", "This is the real n8n workflow", f"{len(WF['nodes'])} nodes, generated from the capsule config by core/ · one lane per email type",
+                   workflow_svg(WF))),
         (7, page("3", "A draft Sales Order appears in ERPNext", "Real ERPNext screen, created by the workflow",
                  img(s["so"], 840, 525) + notes(("ok", f"<b>{SO}</b> · status <b>Draft</b>"),
                                                 ("", "German lines → catalog codes<br><b>Umwälzpumpe 25-60 → TH-SP-PUMP-25</b>"),
@@ -172,9 +210,25 @@ def scenes(s):
                        for v, t, c in [(f"{sum(v[0] == EXPECTED.get(k) for k, v in LOG.items())}/{len(LOG)}", "classified correctly", "#22c55e"),
                                        (f"{sum(secs) / len(secs) / 1000:.1f} s", "average per email", "#38bdf8"),
                                        ("1/1" if LOG["test-11"][1] == "on_hold" else "0/1", "swapped bank account caught", "#f59e0b"), ("0", "emails or payments sent automatically", "#fff")]) + "</div>")),
+        (7, page("7", "Same core, new client = one folder", "capsules/biuro-demo: an accounting office, built from config only, zero core changes",
+                 '<div class="card mono" style="width:470px;padding:22px 26px;font-size:16.5px;line-height:1.55;white-space:pre">'
+                 '<b>core/</b>            <span style="color:#64748b"># same for every client</span>\n'
+                 '  pipeline.py     <span style="color:#64748b"># the 8 stages</span>\n'
+                 '  adapters/       <span style="color:#64748b"># Gmail · ERPNext · table</span>\n'
+                 '  js/             <span style="color:#64748b"># checks, mapping</span>\n'
+                 '<b>capsules/</b>        <span style="color:#64748b"># one folder per client</span>\n'
+                 '  <b style="color:#2563eb">termohurt/</b>     <span style="color:#64748b"># wholesaler → ERPNext</span>\n'
+                 '  <b style="color:#0891b2">biuro-demo/</b>    <span style="color:#64748b"># invoices → table</span>\n'
+                 '    capsule.json\n    prompts/  schemas/\n    test-emails/</div>'
+                 '<div style="flex:1"><div style="font-size:17px;color:#94a3b8;margin-bottom:10px">biuro-demo result: cost invoice register</div>'
+                 + "".join(f'<div style="display:flex;gap:12px;padding:8px 0;border-bottom:1px solid #334155;font-size:15.5px">'
+                           f'<span style="width:28px;color:#94a3b8">{r[0]}</span><span style="width:230px">{e(r[1])}</span>'
+                           f'<span style="width:80px;text-align:right">{e(r[3])}</span>'
+                           f'<span style="flex:1;color:{"#f59e0b" if r[4] else "#22c55e"}">{"HOLD: " + ("bank account changed" if "differs" in r[4] else "invalid NIP" if "checksum" in r[4] else e(r[4][:40])) if r[4] else "ready to book"}</span></div>'
+                           for r in BIURO) + '</div>')),
         (3.5, page("", "inbox-to-erp", "n8n · LLM (swappable) · ERPNext · Postgres · Docker",
                    '<div style="margin:70px auto;text-align:center;font-size:26px;color:#cbd5e1;line-height:1.7">'
-                   'Runs locally with Docker in 5 commands.<br>Test data only · drafts only · no secrets in git.<br>'
+                   'One core, any client: a new use case is a folder in capsules/.<br>Runs locally with Docker. Test data only · drafts only · no secrets in git.<br>'
                    '<span style="color:#38bdf8">See the README for setup and limits.</span></div>')),
     ]
 

@@ -4,7 +4,7 @@
 
 ![Walkthrough: emails → n8n → ERPNext drafts](docs/walkthrough.gif)
 
-*60-second walkthrough ([MP4](docs/walkthrough.mp4)). The ERPNext screens are real screenshots of the demo.*
+*70-second walkthrough ([MP4](docs/walkthrough.mp4)): email → n8n workflow → ERPNext draft. The ERPNext screens are real screenshots, and the workflow graph is the real generated one.*
 
 This is an n8n workflow with an LLM. It reads incoming emails in Polish, German and English, including PDF attachments. It works out what each email is: an order, an inquiry, a supplier invoice, a complaint, or something else. It then creates a **draft** in ERPNext and a **draft** reply in Gmail.
 
@@ -12,7 +12,7 @@ Nothing is ever sent, submitted or paid automatically. A human approves every st
 
 Demo company: *TermoHurt Sp. z o.o.*, a fictional Polish wholesaler of heat pumps. All companies, tax IDs (NIP) and bank accounts are invented.
 
-The same core serves any client: each use case is a **capsule** (a config folder). A second capsule, an accounting office's cost-invoice register, ships as proof. See [Capsules](#capsules-one-core-many-clients).
+It is built to be reused: one **core** pipeline, and one **capsule** (a config folder) per client. See [How it is built](#how-it-is-built-one-core-many-clients).
 
 ```mermaid
 flowchart LR
@@ -26,6 +26,38 @@ flowchart LR
   D2 & E & G --> R[Gmail draft reply<br/>in sender's language]
   D2 & E & F2 & G & H --> L[(Postgres log<br/>+ metrics)]
 ```
+
+## How it is built: one core, many clients
+
+Every client goes through the same eight stages. What changes per client is only configuration.
+
+```mermaid
+flowchart LR
+  subgraph CORE["core/ — same code for every client"]
+    direction LR
+    I[intake] --> N[normalize] --> C[classify] --> X[extract] --> K[checks] --> A[act] --> R[review] --> L[log]
+  end
+  subgraph CAP["capsules/client-name/ — configuration only"]
+    T[types + prompts<br/>schemas + checks<br/>field mapping + replies<br/>test emails]
+  end
+  subgraph AD["core/adapters/"]
+    G[Gmail] ~~~ E[ERPNext] ~~~ P[Postgres table] ~~~ M[LLM: Grok / Gemini]
+  end
+  CAP -- "scripts/build_workflow.py" --> CORE
+  CORE --- AD
+```
+
+| Where | What lives there |
+|---|---|
+| [`core/pipeline.py`](core/pipeline.py) | **The core**: the eight stages, wired into an n8n workflow |
+| [`core/adapters/`](core/adapters/) | Connections to outside systems: Gmail (in), ERPNext and a Postgres table (out). A new system is one new file here. |
+| [`core/js/`](core/js/) | Logic that runs inside n8n: the checks catalog (NIP/IBAN, VAT white list, catalog and party matching), field mapping, results, unit tests |
+| [`capsules/termohurt/`](capsules/termohurt/) | Client 1, a wholesaler: orders, inquiries, invoices and complaints become ERPNext drafts |
+| [`capsules/biuro-demo/`](capsules/biuro-demo/) | Client 2, an accounting office: cost invoices become a register table, with HOLD on a changed bank account. **Built from config only, with no change in core.** |
+| [`workflows/`](workflows/) | The generated n8n workflows, one per capsule. Never edited by hand. |
+| [`scripts/`](scripts/) | Build, seed, reset, end-to-end test, contract check, walkthrough video |
+
+A new client is one folder: `capsule.json`, a few prompts and schemas, and test emails. Guide: [docs/CAPSULE.md](docs/CAPSULE.md) ("a new capsule in 30 minutes"). An automated check fails the build if client-specific text ever leaks into `core/`.
 
 ## Walkthrough: one email, end to end
 
@@ -135,7 +167,7 @@ To start a demo from a clean state, and to re-record the walkthrough:
 
 ```bash
 python scripts/reset_demo.py --capsule termohurt   # deletes the drafts, leads, issues and the log; seed data stays
-# n8n: click "Test: run test emails", then "Test: run SLA check now"
+# n8n: click "Test: run test emails", then "Test: run Complaint SLA now"
 python scripts/make_walkthrough.py          # docs/walkthrough.mp4 + .gif (needs Playwright + ffmpeg)
 ```
 
@@ -149,15 +181,6 @@ LLM_MODEL=grok-4-1-fast-non-reasoning python scripts/build_workflow.py
 ```
 
 In the n8n UI you can also swap the Chat Model node for OpenAI, Anthropic or Ollama. Nothing else depends on the vendor.
-
-## Capsules: one core, many clients
-
-The same pipeline (`intake → normalize → classify → extract → checks → act → review → log`) serves every client. A new client is a folder in `capsules/` (config, prompts, schemas, test emails), with no change in `core/`:
-
-- `capsules/termohurt`: the wholesaler above, with ERPNext as the target.
-- `capsules/biuro-demo`: an accounting office. Cost invoices become rows in a register table, and an invoice with a changed bank account or a bad NIP is put on HOLD. It was built from config only.
-
-How to add one: [docs/CAPSULE.md](docs/CAPSULE.md).
 
 ## The workflow
 
