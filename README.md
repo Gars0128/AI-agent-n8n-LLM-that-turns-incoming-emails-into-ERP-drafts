@@ -1,0 +1,166 @@
+# inbox-to-erp
+
+**An email lands in Gmail. About 5 seconds later, a draft document is waiting in the ERP for a person to approve.**
+
+This is an n8n workflow with an LLM. It reads incoming emails in Polish, German and English, including PDF attachments. It works out what each email is: an order, an inquiry, a supplier invoice, a complaint, or something else. It then creates a **draft** in ERPNext and a **draft** reply in Gmail.
+
+Nothing is ever sent, submitted or paid automatically. A human approves every step.
+
+Demo company: *TermoHurt Sp. z o.o.*, a fictional Polish wholesaler of heat pumps. All companies, tax IDs (NIP) and bank accounts are invented.
+
+```mermaid
+flowchart LR
+  A[Gmail<br/>new email + PDF] --> B[n8n: PDF → text]
+  B --> C{LLM classifier}
+  C -->|ORDER| D[extract lines<br/>match catalog] --> D2[ERPNext<br/>draft Sales Order]
+  C -->|INQUIRY| E[ERPNext Lead]
+  C -->|COST_INVOICE| F[NIP + IBAN checksum<br/>VAT white list] --> F2[ERPNext draft<br/>Purchase Invoice<br/>HOLD if suspicious]
+  C -->|COMPLAINT| G[ERPNext Issue<br/>24 h SLA escalation]
+  C -->|OTHER / unsure| H[Gmail label<br/>“Do sprawdzenia”]
+  D2 & E & G --> R[Gmail draft reply<br/>in sender's language]
+  D2 & E & F2 & G & H --> L[(Postgres log<br/>+ metrics)]
+```
+
+## Walkthrough: one email, end to end
+
+### 1. A customer sends an order as a German PDF
+
+```
+From: einkauf@waermetechnik-brandt.example
+Subject: Bestellung BW-7790
+Attachment: BW-7790.pdf
+
+BESTELLUNG Nr. BW-7790
+1  Luft-Wasser-Wärmepumpe 12 kW Split (TH-HP-12S)  2 Stk
+2  Umwälzpumpe 25-60                               4 Stk
+3  Wandkonsole für Außeneinheit                    2 Stk
+4  Propylenglykol 20 l                             3 Kanister
+Gewünschter Liefertermin: KW 51 / 2026
+```
+
+### 2. n8n picks the email up within a minute
+
+The Gmail Trigger polls the inbox. The workflow then:
+
+1. Turns the PDF into text.
+2. Asks the LLM what kind of email this is. Answer: `ORDER`, language `de`.
+3. Extracts the customer, the order number, the lines and the delivery date. The prompt converts "KW 51" to that week's Friday: **2026-12-18**.
+4. Matches each line to the ERP catalog. An exact item code wins. Otherwise it fuzzy-matches the name, which the LLM has also translated into Polish. *Umwälzpumpe 25-60* becomes `TH-SP-PUMP-25`, and *Wandkonsole* becomes `TH-AC-BRKT`.
+
+Lines with a weak match are not dropped. They go into the order as **"DO SPRAWDZENIA"** (to check) so that a person sees them.
+
+### 3. A draft Sales Order appears in ERPNext
+
+Open <http://localhost:8080/app/sales-order> and log in as `Administrator` / `admin`.
+
+```
+SAL-ORD-2026-00004   Draft   Wärmetechnik Brandt GmbH   PO BW-7790   delivery 2026-12-18
+  TH-HP-12S         2 × 33 200.00
+  TH-SP-PUMP-25     4 ×    610.00
+  TH-AC-BRKT        2 ×    290.00
+  TH-AC-GLYCOL-20   3 ×    310.00
+  Grand total       70 350.00 PLN
+```
+
+Prices come from the ERP price list, not from the LLM. The order stays a **Draft** until someone clicks *Submit*.
+
+### 4. A draft reply waits in Gmail
+
+The reply is written in the sender's language and is saved under **Drafts**. It is never sent:
+
+> Guten Tag, vielen Dank für Ihre Bestellung BW-7790. Wir haben sie unter der Nummer SAL-ORD-2026-00004 erfasst…
+
+### 5. Everything is logged
+
+There is one row per email in Postgres, with its type, status, ERP document, duration and notes. The `email_metrics` view sums them up:
+
+```
+docker exec inbox-to-erp-postgres-1 psql -U inbox -d inbox_log -c "select * from email_metrics"
+```
+
+## The other branches
+
+| Email | What ends up in ERPNext | Where to look |
+|---|---|---|
+| Supplier invoice | Draft **Purchase Invoice**. The tax ID (NIP) and bank account are checked with checksums, then against the Polish VAT white list (cached per day). If the account is not on the list, or differs from that supplier's earlier invoices, the invoice title starts with **HOLD** and the reason is in the remarks. | `/app/purchase-invoice` |
+| Inquiry | A **Lead** with the request in its notes, plus a draft reply. | `/app/lead` |
+| Complaint | An **Issue**, plus a draft reply. Every hour, issues open for more than 24 h get priority *High* and an escalation comment. | `/app/issue` |
+| Newsletter, auto-reply, unsure | No document. The email gets the Gmail label **"Do sprawdzenia"** (to check). | Gmail |
+
+Example: a supplier invoice that asks you to pay into a *new* bank account.
+
+```
+HOLD – Komponenty Chłodnicze Mazur Sp. z o.o.        Draft   9 400.00 net
+HOLD – do not pay before checking: account 4890…0297 is not on the white list for NIP 4231948758;
+account differs from earlier invoices of this supplier (was 6592…6617).
+```
+
+## Results on the test set
+
+The test set has 12 emails: Polish, German and English, PDFs, a newsletter, an auto-reply, and an invoice with a swapped bank account.
+
+| | |
+|---|---|
+| Correct classification | **12 / 12** |
+| Draft created in ERPNext | 10 / 10 business emails (the other 2 correctly sent to a human) |
+| Swapped-account invoice | caught as HOLD |
+| Time per email | 2–5 s with `grok-4-1-fast-non-reasoning` (≈ 46 s for all 12) |
+
+Run them yourself in n8n: open the workflow and click **Test: run test emails**.
+
+## Run it
+
+You need Docker and Python 3.10+.
+
+```bash
+cp .env.example .env                       # then set N8N_ENCRYPTION_KEY and POSTGRES_PASSWORD
+docker compose up -d                        # n8n on :5678, Postgres for the log
+docker compose -p erpnext -f erpnext/pwd.yml up -d   # ERPNext on :8080 (first start takes a few minutes)
+python scripts/seed_erpnext.py              # company, 32 items, customers, suppliers; writes ERP API keys into .env
+python scripts/build_workflow.py            # builds the workflow, creates ERP + Postgres credentials, imports and publishes it
+```
+
+Then add two credentials in the n8n UI (<http://localhost:5678>), and run `build_workflow.py` again so it links them:
+
+- **Gmail OAuth2**: needs a Google Cloud OAuth client with the Gmail API enabled. Use a test account.
+- **An LLM key**: xAI by default.
+
+## Switching the LLM
+
+Every AI step uses one shared *Chat Model* node. To switch provider:
+
+```bash
+LLM_PROVIDER=gemini python scripts/build_workflow.py           # or grok (default)
+LLM_MODEL=grok-4-1-fast-non-reasoning python scripts/build_workflow.py
+```
+
+In the n8n UI you can also swap the Chat Model node for OpenAI, Anthropic or Ollama. Nothing else depends on the vendor.
+
+## The workflow
+
+There is one n8n workflow, `workflows/inbox-to-erp.json`, with five entry points:
+
+| Trigger | Use |
+|---|---|
+| Gmail Trigger | Production: every new email |
+| Test: run test emails | Pushes the cases from `test-emails/` straight through the pipeline, without Gmail |
+| Test: put test emails into Gmail inbox | Inserts the same cases, PDFs included, into the inbox with `messages.insert`. Nothing is sent. |
+| Every hour | Complaint SLA escalation |
+| Test: run SLA check now | The same SLA check, run on demand |
+
+The JavaScript in the Code nodes lives in `n8n-code/`, with tests: `node n8n-code/test.js`. Prompts are in `prompts/` and extraction schemas in `schemas/`. `scripts/build_workflow.py` generates the workflow from these files. Re-running it overwrites edits made in the n8n UI.
+
+## Safety rules
+
+- **Drafts only.** No email is sent, and no ERP document is submitted or paid.
+- **Test data only.** All companies, NIPs and IBANs are invented.
+- **No secrets in git.** Keys live in `.env` (git-ignored) and in n8n's encrypted credentials. The exported workflow JSON contains only credential IDs.
+
+## Known limits
+
+- Only the first PDF attachment is read, and only text PDFs work. There is no OCR for scans.
+- The invented suppliers are not in the real VAT white list, so `db/wl_fixtures.sql` provides fake register entries for them. Real NIPs go to the live API.
+- An inquiry from an existing lead is not appended to that lead's notes.
+- The LLM always reports confidence 1.0. The "unsure" route is driven by the `OTHER` type and failed extractions.
+- Token cost per email is not recorded yet (`token_cost_usd` is empty).
+- Gmail OAuth in Google's *testing* mode expires every 7 days.

@@ -320,9 +320,31 @@ def sh(cmd, stdin=None):
     return r.stdout
 
 
+def env():
+    f = ROOT / ".env"
+    return dict(l.split("=", 1) for l in f.read_text(encoding="utf-8").splitlines() if "=" in l and not l.startswith("#")) if f.exists() else {}
+
+
+def local_creds(have):
+    """ERPNext + Postgres credentials come from .env (n8n encrypts them on import); Gmail and the LLM key are added in the UI."""
+    e, out = env(), []
+    if "erpNextApi" not in have and e.get("ERPNEXT_API_KEY"):
+        out.append({**ERP_CRED["erpNextApi"], "type": "erpNextApi", "data": {
+            "apiKey": e["ERPNEXT_API_KEY"], "apiSecret": e["ERPNEXT_API_SECRET"], "environment": "selfHosted", "domain": ERP}})
+    if "postgres" not in have and e.get("POSTGRES_PASSWORD"):
+        out.append({**PG_CRED["postgres"], "type": "postgres", "data": {
+            "host": "postgres", "port": 5432, "database": e["POSTGRES_DB"], "user": e["POSTGRES_USER"], "password": e["POSTGRES_PASSWORD"]}})
+    return out
+
+
 def n8n_import(wf):
     exported = json.loads(sh("n8n export:credentials --all --output=/tmp/c.json >/dev/null 2>&1; cat /tmp/c.json; rm -f /tmp/c.json") or "[]")
     creds = {c["type"]: {"id": c["id"], "name": c["name"]} for c in exported}
+    new = local_creds(creds)
+    if new:
+        sh("cat > /tmp/nc.json && n8n import:credentials --input=/tmp/nc.json >/dev/null; rm -f /tmp/nc.json", json.dumps(new))
+        creds |= {c["type"]: {"id": c["id"], "name": c["name"]} for c in new}
+        print("created credentials:", ", ".join(c["name"] for c in new))
     for needed in ("gmailOAuth2", CRED_BY_TYPE[LLM["type"]]):
         if needed not in creds:
             print(f"warning: no {needed} credential in n8n yet; add it in the UI and re-run")
