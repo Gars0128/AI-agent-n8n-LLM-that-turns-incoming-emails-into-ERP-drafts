@@ -9,7 +9,7 @@ Core must stay client-free (no client names, item codes, labels; ERP doctypes on
 | Tier | Command | Time | What |
 |---|---|---|---|
 | fast | `node .agent/verify.mjs fast` | ~2 s | unit (matching, checksums, Code nodes parse) + workflow contract (graph, `$()` refs, drafts only, no POST retry, no secrets, JSON in sync) |
-| full | `node .agent/verify.mjs full` | ~1.5 min | + e2e: resets demo data, every capsule's test emails through the live stack, real LLM |
+| full | `node .agent/verify.mjs full` | ~2.5 min | + e2e: resets demo data, every capsule's test emails through the live stack, real LLM |
 
 ## Agent harness
 - Done = `node .agent/verify.mjs fast` is green and its output is in the report. Changed prompts, schemas, model or ERP calls: run `full`.

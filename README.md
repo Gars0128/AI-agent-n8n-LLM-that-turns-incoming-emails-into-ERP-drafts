@@ -148,6 +148,15 @@ LLM_MODEL=grok-4-1-fast-non-reasoning python scripts/build_workflow.py
 
 In the n8n UI you can also swap the Chat Model node for OpenAI, Anthropic or Ollama. Nothing else depends on the vendor.
 
+## Capsules: one core, many clients
+
+The same pipeline (`intake → normalize → classify → extract → checks → act → review → log`) serves every client. A new client is a folder in `capsules/` (config, prompts, schemas, test emails), with no change in `core/`:
+
+- `capsules/termohurt`: the wholesaler above, with ERPNext as the target.
+- `capsules/biuro-demo`: an accounting office. Cost invoices become rows in a register table, and an invoice with a changed bank account or a bad NIP is put on HOLD. It was built from config only.
+
+How to add one: [docs/CAPSULE.md](docs/CAPSULE.md).
+
 ## The workflow
 
 Each capsule becomes one n8n workflow, `workflows/<capsule>.json` (TermoHurt: `workflows/termohurt.json`), with these entry points:
@@ -166,8 +175,8 @@ The pipeline lives in `core/` (stages, adapters, the JavaScript of the Code node
 
 | Layer | Command | Time | Checks |
 |---|---|---|---|
-| Unit + contract | `node .agent/verify.mjs fast` | < 1 s | item matching, NIP/IBAN checksums, every Code node parses, workflow graph and `$('Node')` references, **drafts only**, no retried POSTs (no duplicate drafts), no secrets, JSON in sync with the generator |
-| End to end | `node .agent/verify.mjs full` | ~1.5 min | resets the demo, runs the 12 test emails through the live stack with the real LLM, and asserts type, status, ERP document, HOLD reason and the 30 s budget per email |
+| Unit + contract | `node .agent/verify.mjs fast` | < 1 s | item matching, NIP/IBAN checksums, every Code node parses, workflow graph and `$('Node')` references, **drafts only**, no retried POSTs (no duplicate drafts), no secrets, JSON in sync with the generator, core free of client strings |
+| End to end | `node .agent/verify.mjs full` | ~2.5 min | per capsule: resets its demo data, runs its test emails through the live stack with the real LLM, and asserts type, status, target document, HOLD reason and the 30 s budget per email |
 
 Production executions run one at a time (`N8N_CONCURRENCY_PRODUCTION_LIMIT=1`), so overlapping Gmail polls cannot race.
 
