@@ -44,5 +44,5 @@ def credential(t, env):
 
 def reset(c, t):
     for table in _tables(c, t):
-        psql(f"truncate {table};")
+        psql(f"truncate {table} restart identity;")
         print(f"  truncated {table}")
