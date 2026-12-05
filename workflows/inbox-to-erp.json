@@ -886,7 +886,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "insert into wl_cache (nip, day, response) select $1, current_date, $2::jsonb where $3::boolean returning response",
+        "query": "insert into wl_cache (nip, day, response) select $1, current_date, $2::jsonb where $3::boolean on conflict (nip, day) do update set response = excluded.response returning response",
         "options": {
           "queryReplacement": "={{ [String($('Extract invoice').first().json.output?.nip || '').replace(/\\D/g, ''), JSON.stringify($json), !!$json.result] }}"
         }

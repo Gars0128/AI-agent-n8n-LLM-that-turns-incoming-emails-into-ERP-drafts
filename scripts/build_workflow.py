@@ -205,7 +205,8 @@ def build(cli_start=None):
              cred=None, **CONTINUE),
         # shortcut: the API allows 100 searches/day per IP; the cache keeps it to one call per NIP per day.
         pg("Save white list cache", (4720, 240),
-           "insert into wl_cache (nip, day, response) select $1, current_date, $2::jsonb where $3::boolean returning response",
+           "insert into wl_cache (nip, day, response) select $1, current_date, $2::jsonb where $3::boolean "
+           "on conflict (nip, day) do update set response = excluded.response returning response",
            f"={{{{ [{NIP}, JSON.stringify($json), !!$json.result] }}}}", alwaysOutputData=True),
         code("Check invoice", (4940, 80), "lib-checks.js", "check-invoice.js", **CONTINUE),
         http("Create Purchase Invoice", (5160, 80), "POST", f"{ERP}/api/resource/Purchase%20Invoice", "={{ JSON.stringify($json.pi) }}", **CONTINUE),

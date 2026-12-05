@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS wl_cache (
   response   jsonb NOT NULL,
   fetched_at timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX IF NOT EXISTS wl_cache_nip_day ON wl_cache (nip, day);
+CREATE UNIQUE INDEX IF NOT EXISTS wl_cache_nip_day_uq ON wl_cache (nip, day);  -- one live lookup per NIP per day, even under concurrent runs
 
 CREATE OR REPLACE VIEW email_metrics AS
 SELECT

@@ -12,6 +12,7 @@ services:
       - TZ=${GENERIC_TIMEZONE}
       - WEBHOOK_URL=http://localhost:5678/
       - N8N_SECURE_COOKIE=false
+      - N8N_CONCURRENCY_PRODUCTION_LIMIT=1  # one execution at a time: overlapping Gmail polls cannot race on leads, invoice history, cache
     networks: [default, erpnext]  # reach ERPNext directly as erpnext-frontend-1:8080 (host.docker.internal drops requests on Docker Desktop)
     volumes:
       - n8n_data:/home/node/.n8n

@@ -31,4 +31,11 @@ assert.ok(!m.nrbValid('PL65924402685995289078666618'));
 const n8nErr = { message: 'Your request is invalid', description: '417 - "{\\"exception\\":\\"frappe.exceptions.ValidationError: Sales Order <a href=\\"/app/sales-order/SAL-ORD-1\\">SAL-ORD-1</a> already exists against Customer PO BW-7781\\",\\"exc_type\\":\\"ValidationError\\"}"' };
 assert.strictEqual(m.errText(n8nErr), 'Sales Order SAL-ORD-1 already exists against Customer PO BW-7781');
 assert.strictEqual(m.errText('plain'), 'plain');
-console.log('n8n-code tests: ok');
+// Every Code node, exactly as deployed (files concatenated by the generator), must at least parse.
+const AsyncFunction = (async () => {}).constructor;
+const wf = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'workflows', 'inbox-to-erp.json'), 'utf8'));
+const codeNodes = wf.nodes.filter(n => n.type === 'n8n-nodes-base.code');
+for (const n of codeNodes) {
+  try { new AsyncFunction('$', '$input', '$json', n.parameters.jsCode); } catch (e) { assert.fail(`Code node "${n.name}": ${e.message}`); }
+}
+console.log(`n8n-code tests: ok (${codeNodes.length} Code nodes parse)`);

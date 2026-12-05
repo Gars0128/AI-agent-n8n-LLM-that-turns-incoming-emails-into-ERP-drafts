@@ -162,6 +162,15 @@ There is one n8n workflow, `workflows/inbox-to-erp.json`, with five entry points
 
 The JavaScript in the Code nodes lives in `n8n-code/`, with tests: `node n8n-code/test.js`. Prompts are in `prompts/` and extraction schemas in `schemas/`. `scripts/build_workflow.py` generates the workflow from these files. Re-running it overwrites edits made in the n8n UI.
 
+## Tests
+
+| Layer | Command | Time | Checks |
+|---|---|---|---|
+| Unit + contract | `node .agent/verify.mjs fast` | < 1 s | item matching, NIP/IBAN checksums, every Code node parses, workflow graph and `$('Node')` references, **drafts only**, no retried POSTs (no duplicate drafts), no secrets, JSON in sync with the generator |
+| End to end | `node .agent/verify.mjs full` | ~1.5 min | resets the demo, runs the 12 test emails through the live stack with the real LLM, and asserts type, status, ERP document, HOLD reason and the 30 s budget per email |
+
+Production executions run one at a time (`N8N_CONCURRENCY_PRODUCTION_LIMIT=1`), so overlapping Gmail polls cannot race.
+
 ## Safety rules
 
 - **Drafts only.** No email is sent, and no ERP document is submitted or paid.
