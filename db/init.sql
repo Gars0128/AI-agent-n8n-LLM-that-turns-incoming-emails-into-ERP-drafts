@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS email_log (
   language       text,
   reason         text,
   expected_type  text,                   -- test cases only
-  status         text NOT NULL,          -- classified | needs_review | error
+  status         text NOT NULL,          -- classified | needs_review | error, then the final status below
   duration_ms    integer,
   erp_doc        text,                   -- filled from M3
   token_cost_usd numeric                 -- filled later

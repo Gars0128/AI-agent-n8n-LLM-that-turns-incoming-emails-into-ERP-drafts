@@ -300,7 +300,7 @@
       ],
       "parameters": {
         "resume": "timeInterval",
-        "amount": 8,
+        "amount": 1,
         "unit": "seconds"
       },
       "id": "1b0e2e70-0000-4000-8000-000000000015"
@@ -329,14 +329,14 @@
     },
     {
       "name": "Chat Model",
-      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
-      "typeVersion": 1.2,
+      "type": "@n8n/n8n-nodes-langchain.lmChatXAiGrok",
+      "typeVersion": 1,
       "position": [
         2200,
         300
       ],
       "parameters": {
-        "modelName": "models/gemini-3.5-flash-lite",
+        "model": "grok-4-1-fast-non-reasoning",
         "options": {
           "temperature": 0
         }
@@ -461,6 +461,9 @@
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "erpNextApi"
       },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
       "credentials": {
         "erpNextApi": {
           "id": "erpnextLocal0001",
@@ -486,6 +489,9 @@
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "erpNextApi"
       },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
       "credentials": {
         "erpNextApi": {
           "id": "erpnextLocal0001",
@@ -511,6 +517,9 @@
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "erpNextApi"
       },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
       "credentials": {
         "erpNextApi": {
           "id": "erpnextLocal0001",
@@ -614,6 +623,9 @@
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "erpNextApi"
       },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
       "credentials": {
         "erpNextApi": {
           "id": "erpnextLocal0001",
@@ -750,6 +762,9 @@
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "erpNextApi"
       },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
       "credentials": {
         "erpNextApi": {
           "id": "erpnextLocal0001",
@@ -855,6 +870,9 @@
           "timeout": 20000
         }
       },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
       "onError": "continueRegularOutput",
       "id": "1b0e2e70-0000-4000-8000-000000000040"
     },
@@ -1333,6 +1351,17 @@
       "id": "1b0e2e70-0000-4000-8000-000000000065"
     },
     {
+      "name": "Test: run SLA check now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        1400,
+        1160
+      ],
+      "parameters": {},
+      "id": "1b0e2e70-0000-4000-8000-000000000066"
+    },
+    {
       "name": "Get overdue issues",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -1349,13 +1378,16 @@
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "erpNextApi"
       },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
       "credentials": {
         "erpNextApi": {
           "id": "erpnextLocal0001",
           "name": "ERPNext local"
         }
       },
-      "id": "1b0e2e70-0000-4000-8000-000000000066"
+      "id": "1b0e2e70-0000-4000-8000-000000000067"
     },
     {
       "name": "Split overdue",
@@ -1368,7 +1400,7 @@
       "parameters": {
         "jsCode": "return ($input.first().json.data || []).map(d => ({ json: d }));"
       },
-      "id": "1b0e2e70-0000-4000-8000-000000000067"
+      "id": "1b0e2e70-0000-4000-8000-000000000068"
     },
     {
       "name": "Raise priority",
@@ -1390,13 +1422,16 @@
         "specifyBody": "json",
         "jsonBody": "={\"priority\": \"High\"}"
       },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
       "credentials": {
         "erpNextApi": {
           "id": "erpnextLocal0001",
           "name": "ERPNext local"
         }
       },
-      "id": "1b0e2e70-0000-4000-8000-000000000068"
+      "id": "1b0e2e70-0000-4000-8000-000000000069"
     },
     {
       "name": "Add escalation comment",
@@ -1424,7 +1459,7 @@
           "name": "ERPNext local"
         }
       },
-      "id": "1b0e2e70-0000-4000-8000-000000000069"
+      "id": "1b0e2e70-0000-4000-8000-000000000070"
     }
   ],
   "connections": {
@@ -2160,6 +2195,17 @@
       ]
     },
     "Every hour": {
+      "main": [
+        [
+          {
+            "node": "Get overdue issues",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test: run SLA check now": {
       "main": [
         [
           {

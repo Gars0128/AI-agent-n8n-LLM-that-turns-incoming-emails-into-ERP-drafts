@@ -2,11 +2,11 @@
 
 Usage: python scripts/build_workflow.py [--no-import] [--cli-start "<manual trigger name>"]
 
-One workflow, four entry points:
+One workflow, five entry points:
   Gmail Trigger                          production: every new email -> ERP draft + reply draft (nothing is ever sent)
   Test: run test emails                  the cases in test-emails/ straight into the pipeline (no Gmail)
   Test: put test emails into Gmail inbox inserts the same cases (with PDFs) into the inbox via messages.insert; nothing is sent
-  Every hour                             complaints open > 24 h get priority High + an escalation comment
+  Every hour / Test: run SLA check now   complaints open > 24 h get priority High + an escalation comment
 
 Emails go through the pipeline one at a time (Loop Over Items). The LLM is one sub-node ("Chat Model") shared by every
 AI step: swap it for OpenAI / Anthropic / Ollama in one place. Re-running this script overwrites edits made in the n8n UI.
@@ -14,6 +14,7 @@ AI step: swap it for OpenAI / Anthropic / Ollama in one place. Re-running this s
 """
 import base64
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -36,7 +37,15 @@ CRED_BY_TYPE = {  # node type (or http:credentialType) -> credential the user cr
     "n8n-nodes-base.gmail": "gmailOAuth2",
     "n8n-nodes-base.httpRequest:gmailOAuth2": "gmailOAuth2",
     "@n8n/n8n-nodes-langchain.lmChatGoogleGemini": "googlePalmApi",
+    "@n8n/n8n-nodes-langchain.lmChatXAiGrok": "xAiApi",
 }
+# The one LLM every AI step uses. LLM_PROVIDER=grok|gemini, LLM_MODEL overrides the model; pace = seconds between emails (free-tier rate limits).
+LLMS = {
+    "grok": {"type": "@n8n/n8n-nodes-langchain.lmChatXAiGrok", "version": 1, "model": "grok-4-1-fast-non-reasoning", "key": "model", "pace": 1},
+    "gemini": {"type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini", "version": 1.2, "model": "models/gemini-3.5-flash-lite", "key": "modelName", "pace": 8},
+}
+LLM = LLMS[os.environ.get("LLM_PROVIDER", "grok")]
+LLM_MODEL = os.environ.get("LLM_MODEL", LLM["model"])
 R = "$('Received').first().json"  # the email currently in the loop
 NIP = "String($('Extract invoice').first().json.output?.nip || '').replace(/\\D/g, '')"
 
@@ -63,6 +72,8 @@ def http(name, pos, method, url, body=None, cred="erpNextApi", **extra):
             extra["credentials"] = ERP_CRED
     if body:
         p |= {"sendBody": True, "specifyBody": "json", "jsonBody": body}
+    if method in ("GET", "PUT"):  # idempotent: safe to retry a dropped connection; POST is not (duplicate drafts)
+        extra = RETRY | extra
     return node(name, "n8n-nodes-base.httpRequest", 4.2, pos, p, **extra)
 
 
@@ -148,12 +159,11 @@ def build(cli_start=None):
            "={{ [$json.message_id] }}", alwaysOutputData=True),
         if_true("New email?", (1800, 80), "={{ !$json.erp_doc && $json.status !== 'needs_review' }}"),
         # shortcut: fixed pause per email for free-tier LLM rate limits (~15 req/min); drop it on a paid model.
-        node("Pace LLM calls", "n8n-nodes-base.wait", 1.1, (2000, 80), {"resume": "timeInterval", "amount": 8, "unit": "seconds"}),
+        node("Pace LLM calls", "n8n-nodes-base.wait", 1.1, (2000, 80), {"resume": "timeInterval", "amount": LLM["pace"], "unit": "seconds"}),
         node("Classify email", "@n8n/n8n-nodes-langchain.informationExtractor", 1.2, (2200, 80), {
             "text": f"={{{{ {R}.llm_input }}}}", "schemaType": "manual", "inputSchema": read("schemas/classification.json"),
             "options": {"systemPromptTemplate": read("prompts/classifier.md")}}, **CONTINUE, **RETRY),
-        node("Chat Model", "@n8n/n8n-nodes-langchain.lmChatGoogleGemini", 1.2, (2200, 300),
-             {"modelName": "models/gemini-3.5-flash-lite", "options": {"temperature": 0}}),
+        node("Chat Model", LLM["type"], LLM["version"], (2200, 300), {LLM["key"]: LLM_MODEL, "options": {"temperature": 0}}),
         code("Finalize classification", (2420, 80), "finalize-classification.js"),
         node("Log classification", "n8n-nodes-base.postgres", 2.6, (2640, 80), {
             "operation": "upsert", "schema": {"__rl": True, "mode": "list", "value": "public"},
@@ -239,6 +249,7 @@ def build(cli_start=None):
 
         # complaint SLA
         node("Every hour", "n8n-nodes-base.scheduleTrigger", 1.2, (1400, 1000), {"rule": {"interval": [{"field": "hours", "hoursInterval": 1}]}}),
+        node("Test: run SLA check now", "n8n-nodes-base.manualTrigger", 1, (1400, 1160), {}),
         http("Get overdue issues", (1620, 1000), "GET",
              f"={{{{ '{ERP}/api/resource/Issue?limit_page_length=0&fields=' + encodeURIComponent('[\"name\",\"subject\"]') + '&filters=' + "
              f"encodeURIComponent(JSON.stringify([['status', '=', 'Open'], ['priority', '!=', 'High'], ['creation', '<', {sla_cutoff}]])) }}}}"),
@@ -281,7 +292,7 @@ def build(cli_start=None):
         *[("Chat Model", n, 0, "ai_languageModel") for n in ("Classify email", "Extract order", "Extract inquiry", "Extract invoice")],
         ("Test: put test emails into Gmail inbox", "Test emails with PDFs"), ("Test emails with PDFs", "Build MIME"),
         ("Build MIME", "Insert into inbox"),
-        ("Every hour", "Get overdue issues"), ("Get overdue issues", "Split overdue"), ("Split overdue", "Raise priority"),
+        ("Every hour", "Get overdue issues"), ("Test: run SLA check now", "Get overdue issues"), ("Get overdue issues", "Split overdue"), ("Split overdue", "Raise priority"),
         ("Raise priority", "Add escalation comment"),
     ]
     conns = {}
@@ -312,7 +323,7 @@ def sh(cmd, stdin=None):
 def n8n_import(wf):
     exported = json.loads(sh("n8n export:credentials --all --output=/tmp/c.json >/dev/null 2>&1; cat /tmp/c.json; rm -f /tmp/c.json") or "[]")
     creds = {c["type"]: {"id": c["id"], "name": c["name"]} for c in exported}
-    for needed in ("gmailOAuth2", "googlePalmApi"):
+    for needed in ("gmailOAuth2", CRED_BY_TYPE[LLM["type"]]):
         if needed not in creds:
             print(f"warning: no {needed} credential in n8n yet; add it in the UI and re-run")
     wf = json.loads(json.dumps(wf))

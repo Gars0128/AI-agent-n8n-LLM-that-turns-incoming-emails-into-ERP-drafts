@@ -75,19 +75,19 @@ inbox-to-erp/
 **Done when:** ≥ 9/10 test emails classified correctly; all logged.
 
 ### M3 — ORDER and INQUIRY branches (day 2)
-- [ ] `schemas/order.json` (customer, items[code?, name, qty, unit], requested date, notes).
-- [ ] Item matching: exact code first, then fuzzy name; each line gets a match score.
-- [ ] Draft Sales Order in ERPNext; low-score lines flagged in the order note.
-- [ ] Draft Gmail reply (confirmation in the sender's language).
-- [ ] INQUIRY → Lead in ERPNext + draft reply.
+- [x] `schemas/order.json` (customer, items[code?, name, qty, unit], requested date, notes).
+- [x] Item matching: exact code first, then fuzzy name; each line gets a match score.
+- [x] Draft Sales Order in ERPNext; low-score lines flagged in the order note.
+- [x] Draft Gmail reply (confirmation in the sender's language).
+- [x] INQUIRY → Lead in ERPNext + draft reply.
 **Done when:** a German PDF order produces a correct draft Sales Order and a draft reply in < 30 s.
 
 ### M4 — COST_INVOICE and COMPLAINT branches (day 3)
-- [ ] `schemas/invoice.json` (supplier, NIP, bank account, invoice no., dates, net/VAT/gross).
-- [ ] NIP + bank account checksum, then white list check (with daily cache).
-- [ ] Draft Purchase Invoice in ERPNext; HOLD flag when the account is not on the list or differs from earlier invoices of that supplier.
-- [ ] COMPLAINT → ERPNext Issue; scheduled check escalates issues open > 24 h.
-- [ ] OTHER / low confidence → Gmail label "Do sprawdzenia" + notification.
+- [x] `schemas/invoice.json` (supplier, NIP, bank account, invoice no., dates, net/VAT/gross).
+- [x] NIP + bank account checksum, then white list check (with daily cache).
+- [x] Draft Purchase Invoice in ERPNext; HOLD flag when the account is not on the list or differs from earlier invoices of that supplier.
+- [x] COMPLAINT → ERPNext Issue; scheduled check escalates issues open > 24 h.
+- [x] OTHER / low confidence → Gmail label "Do sprawdzenia" + notification.
 **Done when:** an invoice with a swapped bank account ends up as HOLD with a clear reason.
 
 ### M5 — Demo-ready (day 4)
