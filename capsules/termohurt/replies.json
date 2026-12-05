@@ -1,0 +1,17 @@
+{
+  "ORDER": {
+    "pl": "Dzień dobry,\n\ndziękujemy za zamówienie {x.order_number}. Zarejestrowaliśmy je pod numerem {doc}. Potwierdzenie z terminem dostawy prześlemy po weryfikacji.\n\nPozdrawiamy\nTermoHurt Sp. z o.o.",
+    "de": "Guten Tag,\n\nvielen Dank für Ihre Bestellung {x.order_number}. Wir haben sie unter der Nummer {doc} erfasst. Die Auftragsbestätigung mit Liefertermin folgt nach Prüfung.\n\nMit freundlichen Grüßen\nTermoHurt Sp. z o.o.",
+    "en": "Hello,\n\nthank you for your order {x.order_number}. We have registered it as {doc}. A confirmation with the delivery date will follow after review.\n\nBest regards,\nTermoHurt Sp. z o.o."
+  },
+  "INQUIRY": {
+    "pl": "Dzień dobry,\n\ndziękujemy za zapytanie. Przygotujemy ofertę i odezwiemy się w ciągu jednego dnia roboczego.\n\nPozdrawiamy\nTermoHurt Sp. z o.o.",
+    "de": "Guten Tag,\n\nvielen Dank für Ihre Anfrage. Wir erstellen ein Angebot und melden uns innerhalb eines Werktages.\n\nMit freundlichen Grüßen\nTermoHurt Sp. z o.o.",
+    "en": "Hello,\n\nthank you for your inquiry. We will prepare an offer and get back to you within one business day.\n\nBest regards,\nTermoHurt Sp. z o.o."
+  },
+  "COMPLAINT": {
+    "pl": "Dzień dobry,\n\nprzyjęliśmy zgłoszenie reklamacyjne pod numerem {doc}. Serwis skontaktuje się w ciągu 24 godzin.\n\nPozdrawiamy\nTermoHurt Sp. z o.o.",
+    "de": "Guten Tag,\n\nwir haben Ihre Reklamation unter der Nummer {doc} erfasst. Unser Service meldet sich innerhalb von 24 Stunden.\n\nMit freundlichen Grüßen\nTermoHurt Sp. z o.o.",
+    "en": "Hello,\n\nwe have registered your complaint as {doc}. Our service team will contact you within 24 hours.\n\nBest regards,\nTermoHurt Sp. z o.o."
+  }
+}

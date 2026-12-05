@@ -1,4 +1,4 @@
-// Item / customer matching. Pure functions, prepended to Code nodes by scripts/build_workflow.py.
+// Catalog / counterparty matching. Pure functions, prepended to Code nodes by core/pipeline.py.
 const norm = s => String(s || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, ' ').trim();
 
@@ -42,14 +42,14 @@ function matchLine(line, catalog) {
 
 const normTax = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^PL(?=\d)/, '');
 
-function matchCustomer(name, taxId, customers, min = 0.6) {
+function matchParty(name, taxId, customers, min = 0.6) {
   const t = normTax(taxId);
   const byTax = t && customers.find(c => normTax(c.tax_id) === t);
   if (byTax) return { name: byTax.name, score: 1, by: 'tax_id' };
   let best = { name: null, score: 0, by: 'name' };
   for (const c of customers) {
     let s = dice(name, c.customer_name);
-    // "Instal-Bud" written in the email vs "Instal-Bud Kowalczyk Sp. j." in ERPNext: whole-word prefix/containment counts as a match.
+    // "Acme" written in the email vs "Acme Sp. j." in the target system: whole-word prefix/containment counts as a match.
     const a = norm(name), b = norm(c.customer_name);
     if (a.length >= 4 && ` ${b} `.includes(` ${a} `)) s = Math.max(s, 0.9);
     if (s > best.score) best = { name: c.name, score: s, by: 'name' };

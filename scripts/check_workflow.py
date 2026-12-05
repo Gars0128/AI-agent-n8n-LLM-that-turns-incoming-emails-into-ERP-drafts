@@ -1,6 +1,6 @@
-"""Contract checks on the generated workflow. No Docker, no network, ~1 s. Exit 1 names every violation.
+"""Contract checks on every capsule's generated workflow, and on the core staying client-free. No Docker, no network.
 
-Run: python scripts/check_workflow.py            (also regenerates the JSON and fails if it was stale)
+Run: python scripts/check_workflow.py            (also regenerates workflows/*.json and fails if one was stale)
      python scripts/check_workflow.py --self-test (proves every rule fires on a broken copy)
 """
 import json
@@ -10,7 +10,13 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-WF = ROOT / "workflows" / "inbox-to-erp.json"
+sys.path.insert(0, str(ROOT))
+from core import capsule as cap  # noqa: E402
+
+# Core = the same code for every client. Doctype names may live only in the ERPNext adapter; test.js holds fixtures.
+CORE_FILES = [*sorted((ROOT / "core").rglob("*.py")), *sorted((ROOT / "core" / "js").glob("*.js"))]
+CORE_EXEMPT = {"core/js/test.js"}
+DOCTYPES = ["Sales Order", "Purchase Invoice", "Purchase Order", "Quotation", "Lead", "Issue", "Customer", "Supplier", "Item"]
 REF = re.compile(r"\$\(\\?['\"]([^'\"\\]+)\\?['\"]\)")
 SECRET = re.compile(r"token [0-9a-f]{10,}:|sk-[A-Za-z0-9]{16,}|xai-[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,}")
 
@@ -43,9 +49,40 @@ def problems(wf):
     return errors
 
 
+def client_strings(c):
+    """What only this client has: names, labels, fallback parties, item codes, master data names."""
+    seed = cap.data(c, c["seed"]) if c.get("seed") else {}
+    strings = {c["name"], c.get("title", ""), c["review"]["label"], seed.get("company", {}).get("name", "")}
+    strings |= {ch.get(k, "") for t in c["types"].values() for ch in t.get("checks", []) for k in ("fallback", "placeholder")}
+    strings |= {r.get(k, "") for k in ("items", "customers", "suppliers") for r in seed.get(k, [])
+                for k in ("item_code", "item_name", "customer_name", "supplier_name")}
+    return sorted(s for s in strings if len(s) >= 4)
+
+
+def core_problems(files, strings):
+    """files: {repo path: text}. Core must not name a client, its data or (outside the ERPNext adapter) an ERP doctype."""
+    errors = []
+    for path, body in files.items():
+        if path in CORE_EXEMPT:
+            continue
+        bad = [s for s in strings if s.lower() in body.lower()]
+        if path != "core/adapters/erpnext.py":
+            bad += [d for d in DOCTYPES if re.search(rf"\b{d}\b", body)]
+        errors += [f"{path} names {s!r}: client specifics belong in capsules/, ERP doctypes in core/adapters/erpnext.py" for s in bad]
+    return errors
+
+
+def core_files():
+    return {f.relative_to(ROOT).as_posix(): f.read_text(encoding="utf-8") for f in CORE_FILES}
+
+
+def all_client_strings():
+    return sorted({s for n in cap.names() for s in client_strings(cap.load(n))})
+
+
 def self_test():
-    """A rule never seen failing is not a check: break a copy of the real workflow once per rule."""
-    base = json.loads(WF.read_text(encoding="utf-8"))
+    """A rule never seen failing is not a check: break a copy of the real workflow (and of the core) once per rule."""
+    base = json.loads((ROOT / "workflows" / f"{cap.names()[0]}.json").read_text(encoding="utf-8"))
     node = lambda **kw: {"name": "X", "type": "x", "parameters": {}, **kw}
     cases = {
         "missing node": lambda w: w["connections"].update(Ghost={"main": [[{"node": "Nope", "type": "main", "index": 0}]]}),
@@ -61,17 +98,25 @@ def self_test():
         w = json.loads(json.dumps(base))
         mutate(w)
         assert any(expect in e for e in problems(w)), f"rule '{expect}' did not fire"
-    print(f"workflow contract self-test: ok ({len(cases)} rules seen failing)")
+    files, strings = core_files(), all_client_strings()
+    assert not core_problems(files, strings), core_problems(files, strings)
+    for path, sneak in (("core/js/checks.js", strings[0]), ("core/pipeline.py", "Sales Order")):
+        assert core_problems(files | {path: files[path] + f"\n// {sneak}"}, strings), f"core-clean rule missed {sneak!r} in {path}"
+    assert not core_problems({"core/adapters/erpnext.py": "Sales Order"}, strings), "doctypes are allowed in the ERPNext adapter"
+    print(f"workflow contract self-test: ok ({len(cases) + 2} rules seen failing)")
 
 
 if __name__ == "__main__":
     if "--self-test" in sys.argv:
         self_test()
         sys.exit(0)
-    committed = WF.read_text(encoding="utf-8")
+    wfs = {n: ROOT / "workflows" / f"{n}.json" for n in cap.names()}
+    committed = {n: f.read_text(encoding="utf-8") if f.exists() else "" for n, f in wfs.items()}
     subprocess.run([sys.executable, str(ROOT / "scripts" / "build_workflow.py"), "--no-import"], check=True, capture_output=True)
-    errors = problems(json.loads(WF.read_text(encoding="utf-8")))
-    if WF.read_text(encoding="utf-8") != committed:  # someone hand-edited the JSON or forgot to rebuild
-        errors.append("workflows/inbox-to-erp.json was stale vs scripts/build_workflow.py (regenerated now: review and commit)")
-    print("\n".join(f"FAIL {e}" for e in errors) or "workflow contract: ok")
+    errors = core_problems(core_files(), all_client_strings())
+    for n, f in wfs.items():
+        errors += [f"{n}: {e}" for e in problems(json.loads(f.read_text(encoding="utf-8")))]
+        if f.read_text(encoding="utf-8") != committed[n]:  # someone hand-edited the JSON or forgot to rebuild
+            errors.append(f"workflows/{n}.json was stale vs the capsule and core (regenerated now: review and commit)")
+    print("\n".join(f"FAIL {e}" for e in errors) or f"workflow contract: ok ({', '.join(wfs)}; core is client-free)")
     sys.exit(1 if errors else 0)

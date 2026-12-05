@@ -23,9 +23,10 @@ ALTER TABLE email_log ADD COLUMN IF NOT EXISTS note        text;     -- hold rea
 ALTER TABLE email_log ADD COLUMN IF NOT EXISTS nip         text;     -- cost invoices
 ALTER TABLE email_log ADD COLUMN IF NOT EXISTS iban        text;     -- cost invoices, NRB digits
 ALTER TABLE email_log ADD COLUMN IF NOT EXISTS reply_draft boolean NOT NULL DEFAULT false;
+ALTER TABLE email_log ADD COLUMN IF NOT EXISTS capsule     text;     -- which capsule processed it
 -- final status: draft_created | draft_needs_check | on_hold | needs_review | error
 
--- VAT white list responses. day = NULL marks a demo fixture (invented suppliers are not in the real register).
+-- VAT white list responses. day = NULL marks a demo fixture (invented suppliers are not in the real register; capsules/*/fixtures).
 CREATE TABLE IF NOT EXISTS wl_cache (
   nip        text NOT NULL,
   day        date,
@@ -34,8 +35,10 @@ CREATE TABLE IF NOT EXISTS wl_cache (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS wl_cache_nip_day_uq ON wl_cache (nip, day);  -- one live lookup per NIP per day, even under concurrent runs
 
-CREATE OR REPLACE VIEW email_metrics AS
+DROP VIEW IF EXISTS email_metrics;
+CREATE VIEW email_metrics AS
 SELECT
+  capsule,
   count(*)                                                        AS emails_processed,
   count(*) FILTER (WHERE status = 'draft_created')                AS automatic,
   count(*) FILTER (WHERE status <> 'draft_created')               AS needs_human,
@@ -43,4 +46,5 @@ SELECT
   round(avg(duration_ms))                                         AS avg_duration_ms,
   round(avg(token_cost_usd), 5)                                   AS avg_cost_usd
 FROM email_log
-WHERE source = 'gmail';
+WHERE source = 'gmail'
+GROUP BY capsule;

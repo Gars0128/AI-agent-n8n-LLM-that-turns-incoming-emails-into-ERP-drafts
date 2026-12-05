@@ -1,0 +1,111 @@
+[
+ {
+  "message_id": "pdf-brandt",
+  "expected_type": "ORDER",
+  "expected_status": "draft_created",
+  "sender": "einkauf@waermetechnik-brandt.example",
+  "subject": "Bestellung BW-7790",
+  "body": "Anbei unsere Bestellung. Bitte um Auftragsbestätigung.",
+  "pdf_file": "order-brandt-de.txt"
+ },
+ {
+  "message_id": "test-01",
+  "expected_type": "ORDER",
+  "sender": "zamowienia@instal-bud.example",
+  "subject": "Zamówienie 2026/12/041",
+  "body": "Dzień dobry,\nproszę o realizację zamówienia:\n- TH-HP-08M pompa ciepła 8 kW monoblok – 2 szt.\n- TH-AC-BUF-100 bufor 100 l – 2 szt.\n- podkładki antywibracyjne – 2 kpl.\nDostawa do 15.12 na budowę w Swarzędzu.\nPozdrawiam\nMarek Kowalczyk, Instal-Bud",
+  "pdf_text": "",
+  "expected_status": "draft_created"
+ },
+ {
+  "message_id": "test-02",
+  "expected_type": "ORDER",
+  "sender": "einkauf@waermetechnik-brandt.example",
+  "subject": "Bestellung BW-7781",
+  "body": "Sehr geehrte Damen und Herren,\nanbei unsere Bestellung als PDF. Bitte um Auftragsbestätigung.\nMit freundlichen Grüßen\nJana Brandt",
+  "pdf_text": "Wärmetechnik Brandt GmbH\nBESTELLUNG Nr. BW-7781  Datum: 03.12.2026\nPos 1  Luft-Wasser-Wärmepumpe 12 kW Split  Menge 3 Stk\nPos 2  Umwälzpumpe 25-60  Menge 6 Stk\nPos 3  Propylenglykol 20 l  Menge 4 Kanister\nGewünschter Liefertermin: KW 51\nLieferadresse: Industriestraße 14, Cottbus",
+  "expected_status": "draft_created"
+ },
+ {
+  "message_id": "test-03",
+  "expected_type": "INQUIRY",
+  "sender": "purchasing@northfield-heating.example",
+  "subject": "Price and lead time for 16 kW split units",
+  "body": "Hello,\nwe are planning a project with about 20 houses in spring. Could you send us your price for the 16 kW three-phase split heat pump for 20 units, and the current lead time? Do you also offer WiFi modules for remote monitoring?\nBest regards,\nTom Harlow",
+  "pdf_text": "",
+  "expected_status": "draft_created"
+ },
+ {
+  "message_id": "test-04",
+  "expected_type": "INQUIRY",
+  "sender": "hydroterm@poczta.example",
+  "subject": "pytanie o gruntową 12 kW",
+  "body": "Witam, czy macie na stanie gruntową pompę 12 kW i jaka jest cena dla instalatora? Klient się jeszcze zastanawia, więc na razie tylko pytam. Wiśniewski",
+  "pdf_text": "",
+  "expected_status": "draft_created"
+ },
+ {
+  "message_id": "test-05",
+  "expected_type": "COST_INVOICE",
+  "sender": "faktury@komponenty-mazur.example",
+  "subject": "Faktura FV/2026/11/0387",
+  "body": "W załączeniu faktura za dostawę sprężarek. Termin płatności 14 dni.\nKomponenty Chłodnicze Mazur Sp. z o.o.",
+  "pdf_text": "FAKTURA VAT FV/2026/11/0387\nData wystawienia: 28.11.2026  Termin płatności: 12.12.2026\nSprzedawca: Komponenty Chłodnicze Mazur Sp. z o.o., NIP 4231948758\nNabywca: TermoHurt Sp. z o.o.\nSprężarka rotacyjna 8 kW  10 szt.  netto 24 000,00 PLN\nVAT 23%: 5 520,00 PLN   Brutto: 29 520,00 PLN\nRachunek: PL65 9244 0268 5995 2890 7866 6617",
+  "expected_status": "draft_created"
+ },
+ {
+  "message_id": "test-06",
+  "expected_type": "COST_INVOICE",
+  "sender": "rozliczenia@transport-lewandowski.example",
+  "subject": "Faktura za transport – listopad",
+  "body": "Dzień dobry, przesyłam fakturę za usługi transportowe w listopadzie. Proszę o terminową płatność.",
+  "pdf_text": "Transport-Ekspres Lewandowski NIP 8491186253\nFaktura nr 11/2026/TR\nUsługi transportowe 11.2026: 18 kursów\nNetto 7 200,00 PLN, VAT 1 656,00 PLN, Brutto 8 856,00 PLN\nKonto: PL43 6031 3721 5901 0928 1590 1396",
+  "expected_status": "draft_created"
+ },
+ {
+  "message_id": "test-07",
+  "expected_type": "COMPLAINT",
+  "sender": "biuro@ekocieplo.example",
+  "subject": "Reklamacja – pompa 10 kW błąd E7",
+  "body": "Dzień dobry,\npompa TH-HP-10M zamontowana 3 tygodnie temu u klienta w Lesznie pokazuje błąd E7 i wyłącza się w nocy. Klient nie ma ogrzewania. Prosimy o pilny kontakt serwisu i wymianę modułu na gwarancji.\nEkoCiepło Serwis",
+  "pdf_text": "",
+  "expected_status": "draft_created"
+ },
+ {
+  "message_id": "test-08",
+  "expected_type": "COMPLAINT",
+  "sender": "bestellung@heizung-krueger.example",
+  "subject": "Reklamation Lieferung 2026-11-20",
+  "body": "Guten Tag,\nin der Lieferung vom 20.11. war ein Plattenwärmetauscher beschädigt (Gehäuse eingedrückt) und statt 4 Wandkonsolen kamen nur 2. Bitte um Ersatz und Gutschrift.\nKrüger",
+  "pdf_text": "",
+  "expected_status": "draft_created"
+ },
+ {
+  "message_id": "test-09",
+  "expected_type": "OTHER",
+  "sender": "newsletter@hvac-news.example",
+  "subject": "Top 10 heat pump trends for 2027",
+  "body": "Read our December newsletter: market outlook, new F-gas rules, and the best trade fairs to visit next year. Unsubscribe here.",
+  "pdf_text": "",
+  "expected_status": "needs_review"
+ },
+ {
+  "message_id": "test-10",
+  "expected_type": "OTHER",
+  "sender": "termodom@firma.example",
+  "subject": "Automatyczna odpowiedź: Zamówienie",
+  "body": "Dziękuję za wiadomość. Jestem na urlopie do 2 stycznia, w pilnych sprawach proszę dzwonić do biura.",
+  "pdf_text": "",
+  "expected_status": "needs_review"
+ },
+ {
+  "message_id": "test-11",
+  "expected_type": "COST_INVOICE",
+  "sender": "faktury@komponenty-mazur.example",
+  "subject": "Faktura FV/2026/12/0412 – ZMIANA NUMERU KONTA",
+  "body": "Dzień dobry,\ninformujemy, że zmieniliśmy bank. Prosimy o płatność na nowy rachunek podany na fakturze.\nKomponenty Chłodnicze Mazur Sp. z o.o.",
+  "pdf_text": "FAKTURA VAT FV/2026/12/0412\nData wystawienia: 04.12.2026  Termin płatności: 18.12.2026\nSprzedawca: Komponenty Chłodnicze Mazur Sp. z o.o., NIP 4231948758\nNabywca: TermoHurt Sp. z o.o.\nZawór rozprężny elektroniczny EEV  20 szt.  netto 9 400,00 PLN\nVAT 23%: 2 162,00 PLN   Brutto: 11 562,00 PLN\nRachunek: PL48 9075 1163 7265 1676 1222 0297",
+  "expected_status": "on_hold",
+  "expected_note": "account differs"
+ }
+]

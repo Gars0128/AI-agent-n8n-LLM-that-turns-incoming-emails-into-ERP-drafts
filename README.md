@@ -120,8 +120,8 @@ You need Docker and Python 3.10+.
 cp .env.example .env                       # then set N8N_ENCRYPTION_KEY and POSTGRES_PASSWORD
 docker compose -p erpnext -f erpnext/pwd.yml up -d   # ERPNext on :8080 first: n8n joins its network (first start takes a few minutes)
 docker compose up -d                        # n8n on :5678, Postgres for the log
-python scripts/seed_erpnext.py              # company, 32 items, customers, suppliers; writes ERP API keys into .env
-python scripts/build_workflow.py            # builds the workflow, creates ERP + Postgres credentials, imports and publishes it
+python scripts/seed.py                      # per capsule: ERPNext company, items, customers, suppliers (API keys into .env); tables; fixtures
+python scripts/build_workflow.py            # one workflow per capsule; creates ERP + Postgres credentials, imports and publishes
 ```
 
 Then add two credentials in the n8n UI (<http://localhost:5678>), and run `build_workflow.py` again so it links them:
@@ -132,7 +132,7 @@ Then add two credentials in the n8n UI (<http://localhost:5678>), and run `build
 To start a demo from a clean state, and to re-record the walkthrough:
 
 ```bash
-python scripts/reset_demo.py                # deletes the drafts, leads, issues and the log; seed data stays
+python scripts/reset_demo.py --capsule termohurt   # deletes the drafts, leads, issues and the log; seed data stays
 # n8n: click "Test: run test emails", then "Test: run SLA check now"
 python scripts/make_walkthrough.py          # docs/walkthrough.mp4 + .gif (needs Playwright + ffmpeg)
 ```
@@ -150,17 +150,17 @@ In the n8n UI you can also swap the Chat Model node for OpenAI, Anthropic or Oll
 
 ## The workflow
 
-There is one n8n workflow, `workflows/inbox-to-erp.json`, with five entry points:
+Each capsule becomes one n8n workflow, `workflows/<capsule>.json` (TermoHurt: `workflows/termohurt.json`), with these entry points:
 
 | Trigger | Use |
 |---|---|
 | Gmail Trigger | Production: every new email |
-| Test: run test emails | Pushes the cases from `test-emails/` straight through the pipeline, without Gmail |
+| Test: run test emails | Pushes the capsule's `test-emails/cases.json` straight through the pipeline, without Gmail |
 | Test: put test emails into Gmail inbox | Inserts the same cases, PDFs included, into the inbox with `messages.insert`. Nothing is sent. |
-| Every hour | Complaint SLA escalation |
-| Test: run SLA check now | The same SLA check, run on demand |
+| Complaint SLA · every hour | Complaint SLA escalation (a schedule of the TermoHurt capsule) |
+| Test: run Complaint SLA now | The same SLA check, run on demand |
 
-The JavaScript in the Code nodes lives in `n8n-code/`, with tests: `node n8n-code/test.js`. Prompts are in `prompts/` and extraction schemas in `schemas/`. `scripts/build_workflow.py` generates the workflow from these files. Re-running it overwrites edits made in the n8n UI.
+The pipeline lives in `core/` (stages, adapters, the JavaScript of the Code nodes in `core/js/`, tested by `node core/js/test.js`). Everything client-specific (types, prompts, schemas, checks, field mapping, replies, test emails) lives in `capsules/<name>/`. `scripts/build_workflow.py` generates the workflows from both. Re-running it overwrites edits made in the n8n UI.
 
 ## Tests
 
@@ -180,7 +180,7 @@ Production executions run one at a time (`N8N_CONCURRENCY_PRODUCTION_LIMIT=1`), 
 ## Known limits
 
 - Only the first PDF attachment is read, and only text PDFs work. There is no OCR for scans.
-- The invented suppliers are not in the real VAT white list, so `db/wl_fixtures.sql` provides fake register entries for them. Real NIPs go to the live API.
+- The invented suppliers are not in the real VAT white list, so `capsules/termohurt/fixtures/wl_cache.sql` provides fake register entries for them. Real NIPs go to the live API.
 - An inquiry from an existing lead is not appended to that lead's notes.
 - The LLM always reports confidence 1.0. The "unsure" route is driven by the `OTHER` type and failed extractions.
 - Token cost per email is not recorded yet (`token_cost_usd` is empty).

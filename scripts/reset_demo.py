@@ -1,22 +1,29 @@
-"""Wipe what the workflow created, so a demo run starts clean. Seed data (items, customers, suppliers) stays.
+"""Wipe what a capsule's workflow created, so a demo run starts clean. Seed data stays.
 
-Deletes: draft Sales Orders / Purchase Invoices, Leads, Issues in ERPNext; the email log in Postgres.
-Usage: python scripts/reset_demo.py
+Each target adapter deletes its own drafts (ERPNext: draft documents of the doctypes the capsule writes; Postgres table:
+truncate). Then the capsule's rows leave the email log.
+Usage: python scripts/reset_demo.py [--capsule NAME]
 """
-import subprocess
+import argparse
+import pathlib
+import sys
 
-ERP_SNIPPET = """
-import frappe
-frappe.init(site="frontend"); frappe.connect()
-for dt, flt in (("Sales Order", {"docstatus": 0}), ("Purchase Invoice", {"docstatus": 0}), ("Lead", {}), ("Issue", {})):
-    names = frappe.get_all(dt, filters=flt, pluck="name")
-    for n in names:
-        frappe.delete_doc(dt, n, force=1, ignore_permissions=True)
-    print(f"deleted {len(names):3} {dt}")
-frappe.db.commit()
-"""
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+from core import capsule as cap  # noqa: E402
+from core.n8n import psql  # noqa: E402
+from core.pipeline import TARGETS  # noqa: E402
 
-subprocess.run(["docker", "exec", "-i", "-w", "/home/frappe/frappe-bench/sites", "erpnext-backend-1",
-                "/home/frappe/frappe-bench/env/bin/python", "-"], input=ERP_SNIPPET, text=True, check=True)
-subprocess.run(["docker", "exec", "inbox-to-erp-postgres-1", "psql", "-U", "inbox", "-d", "inbox_log", "-c",
-                "truncate email_log"], check=True)
+
+def reset(c):
+    for t in c["targets"].values():
+        TARGETS[t["adapter"]].reset(c, t)
+    psql("delete from email_log where capsule = :'c'", "-v", f"c={c['name']}")
+    print(f"  email log cleared for {c['name']}")
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--capsule", help="capsule name (default: all)")
+    a = ap.parse_args()
+    for name in [a.capsule] if a.capsule else cap.names():
+        reset(cap.load(name))

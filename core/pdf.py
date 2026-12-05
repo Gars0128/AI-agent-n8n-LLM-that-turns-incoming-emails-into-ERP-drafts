@@ -1,4 +1,4 @@
-"""Write a minimal text PDF (no dependencies). Usage: python scripts/make_test_pdf.py <in.txt> <out.pdf>
+"""Write a minimal text PDF (no dependencies). Usage: python -m core.pdf <in.txt> <out.pdf>
 
 shortcut: one page, Helvetica, Latin-1 only (Polish letters lose their accents); switch to a real PDF library for multi-page or messy layouts (M5).
 """

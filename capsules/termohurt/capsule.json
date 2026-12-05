@@ -1,0 +1,89 @@
+{
+  "name": "termohurt",
+  "title": "TermoHurt Sp. z o.o. — heat pump wholesaler",
+  "intake": { "adapter": "gmail", "query": "-label:biuro" },
+  "llm": { "provider": "grok" },
+  "languages": ["pl", "de", "en"],
+  "classify": { "prompt": "prompts/classifier.md", "threshold": 0.8 },
+  "review": { "label": "Do sprawdzenia" },
+  "replies": "replies.json",
+  "seed": "seed.json",
+  "fixtures": ["fixtures/wl_cache.sql"],
+  "tests": "test-emails/cases.json",
+  "targets": {
+    "erp": { "adapter": "erpnext", "url": "http://erpnext-frontend-1:8080", "public_url": "http://localhost:8080" }
+  },
+  "lookups": {
+    "catalog":   { "target": "erp", "doctype": "Item", "fields": ["item_code", "item_name", "standard_rate"], "filters": [["disabled", "=", 0]] },
+    "customers": { "target": "erp", "doctype": "Customer", "fields": ["name", "customer_name", "tax_id"] },
+    "suppliers": { "target": "erp", "doctype": "Supplier", "fields": ["name", "supplier_name", "tax_id"] }
+  },
+  "types": {
+    "ORDER": {
+      "label": "Order",
+      "extract": { "prompt": "prompts/order.md", "schema": "schemas/order.json" },
+      "checks": [
+        { "use": "catalog_match", "lookup": "catalog", "lines": "items", "code": "item_code", "name": "item_name", "price": "standard_rate",
+          "placeholder": "TH-UNMATCHED",
+          "weak_note": "DO SPRAWDZENIA (dopasowanie {score}): {raw}", "none_note": "DO SPRAWDZENIA – brak dopasowania: {raw}" },
+        { "use": "party_match", "lookup": "customers", "as": "customer", "name": "customer_name", "tax_id": "customer_tax_id",
+          "label": "customer_name", "fallback": "Klient do weryfikacji", "on_miss": "flag" }
+      ],
+      "vars": { "delivery": { "date": "$x.requested_delivery_date", "min": "+1d", "else": "+14d" } },
+      "act": { "target": "erp", "doctype": "Sales Order", "map": {
+        "customer": "$customer",
+        "transaction_date": { "date": "today" },
+        "delivery_date": "$delivery",
+        "po_no": "$x.order_number",
+        "items": { "each": "$lines", "map": {
+          "item_code": "$.code", "qty": "$.qty", "rate": "$.rate", "delivery_date": "$delivery", "description": "$.note" } }
+      } },
+      "reply": true
+    },
+    "INQUIRY": {
+      "label": "Inquiry",
+      "extract": { "prompt": "prompts/inquiry.md", "schema": "schemas/inquiry.json" },
+      "act": { "target": "erp", "doctype": "Lead",
+        "dedupe": { "email_id": "$email.sender" },
+        "map": {
+          "first_name": { "or": ["$x.contact_name", "$email.sender_name"] },
+          "company_name": "$x.company_name",
+          "email_id": "$email.sender",
+          "notes": [{ "note": "{x.summary_pl}\n\n--- {email.subject} ---\n{email.body}" }]
+        } },
+      "reply": true
+    },
+    "COST_INVOICE": {
+      "label": "Invoice",
+      "extract": { "prompt": "prompts/invoice.md", "schema": "schemas/invoice.json" },
+      "checks": [
+        { "use": "pl_nip_iban" },
+        { "use": "pl_vat_white_list" },
+        { "use": "account_history" },
+        { "use": "party_match", "lookup": "suppliers", "as": "supplier", "tax_id": "nip", "by": "tax_id",
+          "label": "supplier_name", "fallback": "Dostawca do weryfikacji", "on_miss": "hold" }
+      ],
+      "act": { "target": "erp", "doctype": "Purchase Invoice",
+        "hold": { "tag": "HOLD", "comment": "HOLD – do not pay before checking: {hold_reason}" },
+        "map": {
+          "supplier": "$supplier",
+          "bill_no": "$x.invoice_number",
+          "bill_date": { "date": "$x.issue_date", "max": "today" },
+          "due_date": { "date": "$x.due_date", "min": "today", "else": "today" },
+          "items": [{ "item_code": "TH-COST", "qty": 1, "rate": "$x.net" }],
+          "remarks": "From e-mail \"{email.subject}\" ({email.sender}). Net {x.net}, VAT {x.vat}, gross {x.gross} {x.currency}. Account {iban}."
+        } }
+    },
+    "COMPLAINT": {
+      "label": "Complaint",
+      "act": { "target": "erp", "doctype": "Issue", "map": {
+        "subject": "{email.subject}", "raised_by": "$email.sender", "priority": "Medium", "description": "{email.text}" } },
+      "reply": true
+    }
+  },
+  "schedules": [
+    { "use": "erpnext_escalate", "target": "erp", "label": "Complaint SLA", "doctype": "Issue", "open_hours": 24,
+      "filters": [["status", "=", "Open"], ["priority", "!=", "High"]], "set": { "priority": "High" },
+      "comment": "Eskalacja: zgłoszenie otwarte dłużej niż 24 h, priorytet podniesiony na High." }
+  ]
+}

@@ -1,19 +1,22 @@
 """Render the README walkthrough: docs/walkthrough.mp4 + docs/walkthrough.gif.
 
 Emails, pipeline and results are drawn as slides; the ERPNext screens are real screenshots of the running demo.
-Run after a clean demo run: python scripts/reset_demo.py, then "Test: run test emails" (and the SLA check) in n8n.
+Run after a clean demo run: python scripts/reset_demo.py --capsule termohurt, then "Test: run test emails" (and the SLA check) in n8n.
 Needs: playwright (python -m playwright install chromium), ffmpeg, ERPNext on :8080, Postgres log.
 """
 import base64
 import html
-import json
 import pathlib
 import subprocess
+import sys
 import tempfile
 
 from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from core import capsule as cap  # noqa: E402
+
 ERP = "http://localhost:8080"
 W, H = 1280, 720
 FADE = 0.5
@@ -22,9 +25,10 @@ LOG = {r[0]: r[1:] for r in (l.split("|") for l in subprocess.run(
     ["docker", "exec", "inbox-to-erp-postgres-1", "psql", "-U", "inbox", "-d", "inbox_log", "-At", "-c",
      "select message_id, coalesce(type,''), status, coalesce(erp_doc,''), duration_ms from email_log order by message_id"],
     capture_output=True, text=True, encoding="utf-8", check=True).stdout.splitlines() if l)}
-CASES = json.loads((ROOT / "test-emails/m2-cases.json").read_text(encoding="utf-8"))
-EXPECTED = {c["message_id"]: c["expected_type"] for c in CASES} | {"pdf-brandt": "ORDER"}
-PDF_ORDER = (ROOT / "test-emails/order-brandt-de.txt").read_text(encoding="utf-8")
+ALL = cap.tests(cap.load("termohurt"))
+CASES = [c for c in ALL if c["message_id"] != "pdf-brandt"]  # the PDF order gets its own first row
+EXPECTED = {c["message_id"]: c["expected_type"] for c in ALL}
+PDF_ORDER = next(c["pdf_text"] for c in ALL if c["message_id"] == "pdf-brandt")
 SO = LOG["pdf-brandt"][2].split()[-1]
 HOLD_PI = LOG["test-11"][2].split()[-1]
 ISSUE = LOG["test-07"][2].split()[-1]

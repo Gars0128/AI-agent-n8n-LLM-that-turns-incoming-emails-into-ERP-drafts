@@ -1,0 +1,2294 @@
+{
+  "id": "cap93c42a52540ec",
+  "name": "inbox-to-erp · termohurt",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "name": "TermoHurt Sp. z o.o. — heat pump wholesaler",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -560
+      ],
+      "parameters": {
+        "content": "## TermoHurt Sp. z o.o. — heat pump wholesaler\nCapsule `capsules/termohurt` on the shared core. Every target document is a DRAFT; a human approves it.",
+        "width": 1380,
+        "height": 300,
+        "color": 7
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000000"
+    },
+    {
+      "name": "Gmail Trigger",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "q": "-label:biuro"
+        },
+        "options": {
+          "downloadAttachments": true
+        }
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000001"
+    },
+    {
+      "name": "Prepare email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// shortcut: only the first PDF attachment is read; loop over all attachments when emails start carrying several.\nreturn $input.all().map(item => {\n  const j = item.json, bin = item.binary || {};\n  const pdfKey = Object.keys(bin).find(k => bin[k].mimeType === 'application/pdf' || /\\.pdf$/i.test(bin[k].fileName || ''));\n  return {\n    json: {\n      source: 'gmail',\n      message_id: j.id,\n      thread_id: j.threadId || null,\n      received_at: j.date || null,\n      sender: (j.from && j.from.value && j.from.value[0] && j.from.value[0].address) || (j.from && j.from.text) || '',\n      subject: j.subject || '',\n      body: String(j.text || '').slice(0, 8000),\n      has_pdf: !!pdfKey,\n    },\n    binary: pdfKey ? { pdf: bin[pdfKey] } : undefined,\n  };\n});"
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000002"
+    },
+    {
+      "name": "Has PDF?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.has_pdf }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000003"
+    },
+    {
+      "name": "Extract PDF text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        -100
+      ],
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "pdf",
+        "options": {
+          "joinPages": true,
+          "keepSource": "json"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "id": "e4c951e9-0000-4000-8000-000000000004"
+    },
+    {
+      "name": "Build classifier input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Gmail+PDF items carry the PDF text in `text` (Extract From File); test items carry `pdf_text`.\nreturn $input.all().map(({ json: j }) => {\n  const pdf = String(j.pdf_text || (j.has_pdf ? j.text || '' : '')).slice(0, 8000);\n  return { json: {\n    source: j.source, message_id: j.message_id, thread_id: j.thread_id || null, received_at: j.received_at,\n    sender: j.sender, subject: j.subject, body: j.body, pdf_text: pdf, expected_type: j.expected_type || null,\n    llm_input: `From: ${j.sender}\\nSubject: ${j.subject}\\n\\n${j.body}` + (pdf ? `\\n\\n--- PDF attachment ---\\n${pdf}` : ''),\n  } };\n});"
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000005"
+    },
+    {
+      "name": "Test: run test emails",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {},
+      "id": "e4c951e9-0000-4000-8000-000000000006"
+    },
+    {
+      "name": "Load test emails",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "jsCode": "return [{\"message_id\": \"pdf-brandt\", \"expected_type\": \"ORDER\", \"expected_status\": \"draft_created\", \"sender\": \"einkauf@waermetechnik-brandt.example\", \"subject\": \"Bestellung BW-7790\", \"body\": \"Anbei unsere Bestellung. Bitte um Auftragsbestätigung.\", \"pdf_text\": \"Wärmetechnik Brandt GmbH\\nIndustriestraße 14, 03046 Cottbus, USt-IdNr. DE318274651\\n\\nAn: TermoHurt Sp. z o.o.\\n\\nBESTELLUNG Nr. BW-7790          Datum: 05.12.2026\\n\\nPos  Artikel                                        Menge\\n1    Luft-Wasser-Wärmepumpe 12 kW Split (TH-HP-12S)  2 Stk\\n2    Umwälzpumpe 25-60                               4 Stk\\n3    Wandkonsole für Außeneinheit                    2 Stk\\n4    Propylenglykol 20 l                             3 Kanister\\n\\nGewünschter Liefertermin: KW 51 / 2026\\nLieferadresse: Industriestraße 14, 03046 Cottbus\\n\\nBitte senden Sie uns eine Auftragsbestätigung.\\nJana Brandt, Einkauf\\n\"}, {\"message_id\": \"test-01\", \"expected_type\": \"ORDER\", \"sender\": \"zamowienia@instal-bud.example\", \"subject\": \"Zamówienie 2026/12/041\", \"body\": \"Dzień dobry,\\nproszę o realizację zamówienia:\\n- TH-HP-08M pompa ciepła 8 kW monoblok – 2 szt.\\n- TH-AC-BUF-100 bufor 100 l – 2 szt.\\n- podkładki antywibracyjne – 2 kpl.\\nDostawa do 15.12 na budowę w Swarzędzu.\\nPozdrawiam\\nMarek Kowalczyk, Instal-Bud\", \"pdf_text\": \"\", \"expected_status\": \"draft_created\"}, {\"message_id\": \"test-02\", \"expected_type\": \"ORDER\", \"sender\": \"einkauf@waermetechnik-brandt.example\", \"subject\": \"Bestellung BW-7781\", \"body\": \"Sehr geehrte Damen und Herren,\\nanbei unsere Bestellung als PDF. Bitte um Auftragsbestätigung.\\nMit freundlichen Grüßen\\nJana Brandt\", \"pdf_text\": \"Wärmetechnik Brandt GmbH\\nBESTELLUNG Nr. BW-7781  Datum: 03.12.2026\\nPos 1  Luft-Wasser-Wärmepumpe 12 kW Split  Menge 3 Stk\\nPos 2  Umwälzpumpe 25-60  Menge 6 Stk\\nPos 3  Propylenglykol 20 l  Menge 4 Kanister\\nGewünschter Liefertermin: KW 51\\nLieferadresse: Industriestraße 14, Cottbus\", \"expected_status\": \"draft_created\"}, {\"message_id\": \"test-03\", \"expected_type\": \"INQUIRY\", \"sender\": \"purchasing@northfield-heating.example\", \"subject\": \"Price and lead time for 16 kW split units\", \"body\": \"Hello,\\nwe are planning a project with about 20 houses in spring. Could you send us your price for the 16 kW three-phase split heat pump for 20 units, and the current lead time? Do you also offer WiFi modules for remote monitoring?\\nBest regards,\\nTom Harlow\", \"pdf_text\": \"\", \"expected_status\": \"draft_created\"}, {\"message_id\": \"test-04\", \"expected_type\": \"INQUIRY\", \"sender\": \"hydroterm@poczta.example\", \"subject\": \"pytanie o gruntową 12 kW\", \"body\": \"Witam, czy macie na stanie gruntową pompę 12 kW i jaka jest cena dla instalatora? Klient się jeszcze zastanawia, więc na razie tylko pytam. Wiśniewski\", \"pdf_text\": \"\", \"expected_status\": \"draft_created\"}, {\"message_id\": \"test-05\", \"expected_type\": \"COST_INVOICE\", \"sender\": \"faktury@komponenty-mazur.example\", \"subject\": \"Faktura FV/2026/11/0387\", \"body\": \"W załączeniu faktura za dostawę sprężarek. Termin płatności 14 dni.\\nKomponenty Chłodnicze Mazur Sp. z o.o.\", \"pdf_text\": \"FAKTURA VAT FV/2026/11/0387\\nData wystawienia: 28.11.2026  Termin płatności: 12.12.2026\\nSprzedawca: Komponenty Chłodnicze Mazur Sp. z o.o., NIP 4231948758\\nNabywca: TermoHurt Sp. z o.o.\\nSprężarka rotacyjna 8 kW  10 szt.  netto 24 000,00 PLN\\nVAT 23%: 5 520,00 PLN   Brutto: 29 520,00 PLN\\nRachunek: PL65 9244 0268 5995 2890 7866 6617\", \"expected_status\": \"draft_created\"}, {\"message_id\": \"test-06\", \"expected_type\": \"COST_INVOICE\", \"sender\": \"rozliczenia@transport-lewandowski.example\", \"subject\": \"Faktura za transport – listopad\", \"body\": \"Dzień dobry, przesyłam fakturę za usługi transportowe w listopadzie. Proszę o terminową płatność.\", \"pdf_text\": \"Transport-Ekspres Lewandowski NIP 8491186253\\nFaktura nr 11/2026/TR\\nUsługi transportowe 11.2026: 18 kursów\\nNetto 7 200,00 PLN, VAT 1 656,00 PLN, Brutto 8 856,00 PLN\\nKonto: PL43 6031 3721 5901 0928 1590 1396\", \"expected_status\": \"draft_created\"}, {\"message_id\": \"test-07\", \"expected_type\": \"COMPLAINT\", \"sender\": \"biuro@ekocieplo.example\", \"subject\": \"Reklamacja – pompa 10 kW błąd E7\", \"body\": \"Dzień dobry,\\npompa TH-HP-10M zamontowana 3 tygodnie temu u klienta w Lesznie pokazuje błąd E7 i wyłącza się w nocy. Klient nie ma ogrzewania. Prosimy o pilny kontakt serwisu i wymianę modułu na gwarancji.\\nEkoCiepło Serwis\", \"pdf_text\": \"\", \"expected_status\": \"draft_created\"}, {\"message_id\": \"test-08\", \"expected_type\": \"COMPLAINT\", \"sender\": \"bestellung@heizung-krueger.example\", \"subject\": \"Reklamation Lieferung 2026-11-20\", \"body\": \"Guten Tag,\\nin der Lieferung vom 20.11. war ein Plattenwärmetauscher beschädigt (Gehäuse eingedrückt) und statt 4 Wandkonsolen kamen nur 2. Bitte um Ersatz und Gutschrift.\\nKrüger\", \"pdf_text\": \"\", \"expected_status\": \"draft_created\"}, {\"message_id\": \"test-09\", \"expected_type\": \"OTHER\", \"sender\": \"newsletter@hvac-news.example\", \"subject\": \"Top 10 heat pump trends for 2027\", \"body\": \"Read our December newsletter: market outlook, new F-gas rules, and the best trade fairs to visit next year. Unsubscribe here.\", \"pdf_text\": \"\", \"expected_status\": \"needs_review\"}, {\"message_id\": \"test-10\", \"expected_type\": \"OTHER\", \"sender\": \"termodom@firma.example\", \"subject\": \"Automatyczna odpowiedź: Zamówienie\", \"body\": \"Dziękuję za wiadomość. Jestem na urlopie do 2 stycznia, w pilnych sprawach proszę dzwonić do biura.\", \"pdf_text\": \"\", \"expected_status\": \"needs_review\"}, {\"message_id\": \"test-11\", \"expected_type\": \"COST_INVOICE\", \"sender\": \"faktury@komponenty-mazur.example\", \"subject\": \"Faktura FV/2026/12/0412 – ZMIANA NUMERU KONTA\", \"body\": \"Dzień dobry,\\ninformujemy, że zmieniliśmy bank. Prosimy o płatność na nowy rachunek podany na fakturze.\\nKomponenty Chłodnicze Mazur Sp. z o.o.\", \"pdf_text\": \"FAKTURA VAT FV/2026/12/0412\\nData wystawienia: 04.12.2026  Termin płatności: 18.12.2026\\nSprzedawca: Komponenty Chłodnicze Mazur Sp. z o.o., NIP 4231948758\\nNabywca: TermoHurt Sp. z o.o.\\nZawór rozprężny elektroniczny EEV  20 szt.  netto 9 400,00 PLN\\nVAT 23%: 2 162,00 PLN   Brutto: 11 562,00 PLN\\nRachunek: PL48 9075 1163 7265 1676 1222 0297\", \"expected_status\": \"on_hold\", \"expected_note\": \"account differs\"}].map(c => ({ json: { ...c, source: 'test', received_at: null, thread_id: null, has_pdf: !!c.pdf_text } }));"
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000007"
+    },
+    {
+      "name": "One email at a time",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1100,
+        80
+      ],
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000008"
+    },
+    {
+      "name": "Received",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        80
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: { ...$input.first().json, t0: Date.now() } }];"
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000009"
+    },
+    {
+      "name": "Find previous run",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1540,
+        80
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select erp_doc, status from email_log where message_id = $1",
+        "options": {
+          "queryReplacement": "={{ [$json.message_id] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "pgLogLocal000001",
+          "name": "Postgres log"
+        }
+      },
+      "alwaysOutputData": true,
+      "id": "e4c951e9-0000-4000-8000-000000000010"
+    },
+    {
+      "name": "New email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ !$json.erp_doc && $json.status !== 'needs_review' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000011"
+    },
+    {
+      "name": "Pace LLM calls",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        80
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 1,
+        "unit": "seconds"
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000012"
+    },
+    {
+      "name": "Classify email",
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1.2,
+      "position": [
+        2200,
+        80
+      ],
+      "parameters": {
+        "text": "={{ $('Received').first().json.llm_input }}",
+        "schemaType": "manual",
+        "inputSchema": "{\n \"type\": \"object\",\n \"properties\": {\n  \"type\": {\n   \"type\": \"string\",\n   \"enum\": [\n    \"ORDER\",\n    \"INQUIRY\",\n    \"COST_INVOICE\",\n    \"COMPLAINT\",\n    \"OTHER\"\n   ]\n  },\n  \"confidence\": {\n   \"type\": \"number\",\n   \"minimum\": 0,\n   \"maximum\": 1\n  },\n  \"language\": {\n   \"type\": \"string\",\n   \"enum\": [\n    \"pl\",\n    \"de\",\n    \"en\",\n    \"other\"\n   ]\n  },\n  \"reason\": {\n   \"type\": \"string\"\n  }\n },\n \"required\": [\n  \"type\",\n  \"confidence\",\n  \"language\",\n  \"reason\"\n ]\n}",
+        "options": {
+          "systemPromptTemplate": "=You classify incoming business emails for TermoHurt Sp. z o.o., a Polish wholesaler of heat pumps and spare parts.\nEmails arrive in Polish, German or English and may include text extracted from a PDF attachment.\n\nPick exactly one type:\n- ORDER: the sender wants to buy specific products now (purchase order, \"please deliver\", \"zamawiamy\", \"wir bestellen\"), usually with quantities.\n- INQUIRY: questions about products, prices, availability or a request for a quote, without a firm order.\n- COST_INVOICE: an invoice or bill that TermoHurt must PAY (faktura od dostawcy, Rechnung an uns), including transport, services, rent.\n- COMPLAINT: a problem with something already delivered or installed: defect, damage, wrong item, warranty claim (reklamacja, Reklamation).\n- OTHER: anything else: newsletters, spam, out-of-office replies, payment reminders without an invoice, internal chatter, job applications.\n\nRules:\n- Decide by what the sender wants TermoHurt to do, not by keywords alone.\n- An invoice issued BY TermoHurt to a customer is OTHER, not COST_INVOICE.\n- confidence is your probability (0.0 to 1.0) that the type is correct. Use below 0.8 when the email is ambiguous or mixes types.\n- language is the main language of the email: pl, de, en or other.\n- reason is one short sentence in English explaining the choice.\n"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "id": "e4c951e9-0000-4000-8000-000000000013"
+    },
+    {
+      "name": "Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatXAiGrok",
+      "typeVersion": 1,
+      "position": [
+        2200,
+        400
+      ],
+      "parameters": {
+        "model": "grok-4-1-fast-non-reasoning",
+        "options": {
+          "temperature": 0
+        }
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000014"
+    },
+    {
+      "name": "Finalize classification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        80
+      ],
+      "parameters": {
+        "jsCode": "const CFG = {\"threshold\": 0.8, \"capsule\": \"termohurt\"};\n// CFG: { threshold, capsule } — below the threshold a human reviews the email.\nconst src = $('Received').first().json;\nconst o = $input.first().json.output;\nconst ok = !!(o && o.type);\nconst confidence = ok ? Number(o.confidence) : null;\nreturn [{ json: {\n  message_id: src.message_id, capsule: CFG.capsule, source: src.source, received_at: src.received_at || null,\n  sender: src.sender, subject: src.subject, has_pdf: !!src.pdf_text,\n  type: ok ? o.type : null, confidence, language: ok ? o.language : null,\n  reason: ok ? o.reason : String(JSON.stringify($input.first().json.error || 'no classifier output')).slice(0, 500),\n  expected_type: src.expected_type, status: !ok ? 'error' : (o.type === 'OTHER' || confidence < CFG.threshold) ? 'needs_review' : 'classified',\n  duration_ms: Date.now() - src.t0,\n} }];"
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000015"
+    },
+    {
+      "name": "Log classification",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2640,
+        80
+      ],
+      "parameters": {
+        "operation": "upsert",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "list",
+          "value": "email_log"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "message_id"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "pgLogLocal000001",
+          "name": "Postgres log"
+        }
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000016"
+    },
+    {
+      "name": "Route by type",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2860,
+        80
+      ],
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 5,
+        "output": "={{ $json.status === 'classified' && [\"ORDER\", \"INQUIRY\", \"COST_INVOICE\", \"COMPLAINT\"].includes($json.type) ? [\"ORDER\", \"INQUIRY\", \"COST_INVOICE\", \"COMPLAINT\"].indexOf($json.type) : 4 }}"
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000017"
+    },
+    {
+      "name": "Order · extract",
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1.2,
+      "position": [
+        3280,
+        -1120
+      ],
+      "parameters": {
+        "text": "={{ $('Received').first().json.llm_input }}",
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"customer_name\": {\"type\": \"string\", \"description\": \"Ordering company name, empty if unknown\"},\n    \"customer_tax_id\": {\"type\": \"string\", \"description\": \"NIP / USt-IdNr / VAT id of the ordering company, empty if not given\"},\n    \"order_number\": {\"type\": \"string\", \"description\": \"Customer's own order number, empty if none\"},\n    \"requested_delivery_date\": {\"type\": \"string\", \"description\": \"YYYY-MM-DD, empty if not given\"},\n    \"notes\": {\"type\": \"string\"},\n    \"items\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"code\": {\"type\": \"string\", \"description\": \"Product code exactly as written, empty if none\"},\n          \"name\": {\"type\": \"string\", \"description\": \"Product name as written, without quantity\"},\n          \"name_pl\": {\"type\": \"string\", \"description\": \"The product name translated to Polish\"},\n          \"qty\": {\"type\": \"number\"},\n          \"unit\": {\"type\": \"string\"}\n        },\n        \"required\": [\"code\", \"name\", \"name_pl\", \"qty\", \"unit\"]\n      }\n    }\n  },\n  \"required\": [\"customer_name\", \"customer_tax_id\", \"order_number\", \"requested_delivery_date\", \"notes\", \"items\"]\n}\n",
+        "options": {
+          "systemPromptTemplate": "=Extract the purchase order from this email (and its PDF text) sent to TermoHurt Sp. z o.o., a heat pump wholesaler.\n- One entry in items per ordered product line. Do not invent lines; ignore delivery addresses and signatures.\n- code: only a product code that is literally written (e.g. TH-HP-08M), otherwise empty.\n- name_pl: translate the product name to Polish heat-pump trade terms (e.g. \"Umwälzpumpe\" -> \"pompa obiegowa\", \"Wandkonsole\" -> \"konsola ścienna\", \"Luft-Wasser-Wärmepumpe\" -> \"pompa ciepła powietrze-woda\"). Keep sizes and numbers.\n- qty: a number. Units like \"Stk\", \"szt.\", \"pcs\", \"kpl.\" go to unit.\n- requested_delivery_date: convert to YYYY-MM-DD. A calendar week (KW 51, tydzień 51) means the Friday of that week. Empty if not given.\n- Today is {{ $now.toFormat('yyyy-MM-dd') }}.\n"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "id": "e4c951e9-0000-4000-8000-000000000018"
+    },
+    {
+      "name": "Order · lookup catalog",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3500,
+        -1120
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "http://erpnext-frontend-1:8080/api/resource/Item?fields=%5B%22item_code%22%2C+%22item_name%22%2C+%22standard_rate%22%5D&limit_page_length=0&filters=%5B%5B%22disabled%22%2C+%22%3D%22%2C+0%5D%5D",
+        "options": {
+          "timeout": 20000
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "erpNextApi"
+      },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "erpNextApi": {
+          "id": "erpnextLocal0001",
+          "name": "ERPNext local"
+        }
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000019"
+    },
+    {
+      "name": "Order · lookup customers",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3720,
+        -1120
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "http://erpnext-frontend-1:8080/api/resource/Customer?fields=%5B%22name%22%2C+%22customer_name%22%2C+%22tax_id%22%5D&limit_page_length=0",
+        "options": {
+          "timeout": 20000
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "erpNextApi"
+      },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "erpNextApi": {
+          "id": "erpnextLocal0001",
+          "name": "ERPNext local"
+        }
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000020"
+    },
+    {
+      "name": "Order · prepare",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3940,
+        -1120
+      ],
+      "parameters": {
+        "jsCode": "const CFG = {\"checks\": [{\"use\": \"catalog_match\", \"lookup\": \"catalog\", \"lines\": \"items\", \"code\": \"item_code\", \"name\": \"item_name\", \"price\": \"standard_rate\", \"placeholder\": \"TH-UNMATCHED\", \"weak_note\": \"DO SPRAWDZENIA (dopasowanie {score}): {raw}\", \"none_note\": \"DO SPRAWDZENIA – brak dopasowania: {raw}\"}, {\"use\": \"party_match\", \"lookup\": \"customers\", \"as\": \"customer\", \"name\": \"customer_name\", \"tax_id\": \"customer_tax_id\", \"label\": \"customer_name\", \"fallback\": \"Klient do weryfikacji\", \"on_miss\": \"flag\"}], \"vars\": {\"delivery\": {\"date\": \"$x.requested_delivery_date\", \"min\": \"+1d\", \"else\": \"+14d\"}}, \"map\": {\"customer\": \"$customer\", \"transaction_date\": {\"date\": \"today\"}, \"delivery_date\": \"$delivery\", \"po_no\": \"$x.order_number\", \"items\": {\"each\": \"$lines\", \"map\": {\"item_code\": \"$.code\", \"qty\": \"$.qty\", \"rate\": \"$.rate\", \"delivery_date\": \"$delivery\", \"description\": \"$.note\"}}}, \"dedupe\": null, \"texts\": {}, \"nodes\": {\"lookup\": {\"catalog\": \"Order · lookup catalog\", \"customers\": \"Order · lookup customers\"}, \"io\": {}, \"extract\": \"Order · extract\"}};\n// Catalog / counterparty matching. Pure functions, prepended to Code nodes by core/pipeline.py.\nconst norm = s => String(s || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD')\n  .replace(/[\\u0300-\\u036f]/g, '').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, ' ').trim();\n\nfunction bigrams(s) {\n  const t = ` ${norm(s)} `, g = new Map();\n  for (let i = 0; i < t.length - 1; i++) g.set(t.slice(i, i + 2), (g.get(t.slice(i, i + 2)) || 0) + 1);\n  return g;\n}\n\n// Sørensen–Dice on character bigrams: 1 = same text, 0 = nothing in common.\nfunction dice(a, b) {\n  const A = bigrams(a), B = bigrams(b);\n  let inter = 0, n = 0;\n  for (const [k, v] of A) { inter += Math.min(v, B.get(k) || 0); n += v; }\n  for (const v of B.values()) n += v;\n  return n && norm(a) && norm(b) ? (2 * inter) / n : 0;\n}\n\nconst numbers = s => new Set(norm(s).match(/\\d+/g) || []);\n\n// \"8 kW\" must not match \"12 kW\": names that both carry numbers but share none are penalised.\nfunction numbersConflict(a, b) {\n  const A = numbers(a), B = numbers(b);\n  return A.size > 0 && B.size > 0 && ![...A].some(n => B.has(n));\n}\n\nfunction matchLine(line, catalog) {\n  const code = String(line.code || '').trim().toUpperCase();\n  const hay = ` ${code} ${String(line.name || '').toUpperCase()} `;\n  const byCode = catalog.find(c => c.item_code.toUpperCase() === code)\n    || catalog.find(c => new RegExp(`[^A-Z0-9-]${c.item_code.toUpperCase()}[^A-Z0-9-]`).test(hay));\n  if (byCode) return { item_code: byCode.item_code, score: 1, by: 'code' };\n  let best = { item_code: null, score: 0, by: 'name' };\n  for (const c of catalog) {\n    let s = Math.max(dice(line.name_pl, c.item_name), dice(line.name, c.item_name));\n    if (numbersConflict(`${line.name} ${line.name_pl}`, c.item_name)) s *= 0.7;\n    if (s > best.score) best = { item_code: c.item_code, score: s, by: 'name' };\n  }\n  return best;\n}\n\nconst normTax = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^PL(?=\\d)/, '');\n\nfunction matchParty(name, taxId, customers, min = 0.6) {\n  const t = normTax(taxId);\n  const byTax = t && customers.find(c => normTax(c.tax_id) === t);\n  if (byTax) return { name: byTax.name, score: 1, by: 'tax_id' };\n  let best = { name: null, score: 0, by: 'name' };\n  for (const c of customers) {\n    let s = dice(name, c.customer_name);\n    // \"Acme\" written in the email vs \"Acme Sp. j.\" in the target system: whole-word prefix/containment counts as a match.\n    const a = norm(name), b = norm(c.customer_name);\n    if (a.length >= 4 && ` ${b} `.includes(` ${a} `)) s = Math.max(s, 0.9);\n    if (s > best.score) best = { name: c.name, score: s, by: 'name' };\n  }\n  return best.score >= min ? best : { name: null, score: best.score, by: 'none' };\n}\n\n// Polish NIP and bank account (NRB) checksums. Pure functions.\nfunction nipValid(nip) {\n  const d = String(nip || '').replace(/\\D/g, '');\n  if (d.length !== 10) return false;\n  const w = [6, 5, 7, 2, 3, 4, 5, 6, 7];\n  const c = w.reduce((s, x, i) => s + x * Number(d[i]), 0) % 11;\n  return c !== 10 && c === Number(d[9]);\n}\n\n// NRB = 26 digits of a Polish IBAN without \"PL\"; valid when IBAN mod 97 == 1.\nfunction nrbValid(nrb) {\n  const d = String(nrb || '').replace(/\\s/g, '').toUpperCase().replace(/^PL/, '');\n  if (!/^\\d{26}$/.test(d)) return false;\n  const s = d.slice(2) + '2521' + d.slice(0, 2); // P=25, L=21\n  let r = 0;\n  for (const ch of s) r = (r * 10 + Number(ch)) % 97;\n  return r === 1;\n}\n\n// Capsule \"map\" values -> document fields. Pure functions.\n//   \"$x.field\"            value from the context (x = LLM extraction, email, check results, vars)\n//   \"$.field\"             value from the current item inside \"each\"\n//   \"text {x.field}\"      template; missing values become empty\n//   {each, map}           list; {date, min, max, else} validated date; {or: [...]} first non-empty\n// Empty results (null, undefined, \"\") are left out of objects, so ERP defaults apply.\nconst DAY = 864e5;\nconst iso = d => d.toISOString().slice(0, 10);\nconst get = (obj, path) => String(path).split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);\nconst empty = v => v == null || v === '';\n\nfunction relDate(s) { // \"today\", \"+14d\", \"-1d\" or a literal date\n  if (s === 'today') return iso(new Date());\n  const m = /^([+-]\\d+)d$/.exec(s || '');\n  return m ? iso(new Date(Date.now() + Number(m[1]) * DAY)) : s;\n}\n\nfunction interpolate(t, ctx) {\n  return t.replace(/\\{([\\w.]+)\\}/g, (_, p) => (empty(get(ctx, p)) ? '' : String(get(ctx, p)))).replace(/ +([.,;:])/g, '$1').trim();\n}\n\nfunction mapValue(v, ctx, item) {\n  if (typeof v === 'string') {\n    if (v.startsWith('$.')) return get(item, v.slice(2));\n    if (v.startsWith('$')) return get(ctx, v.slice(1));\n    return v.includes('{') ? interpolate(v, item ? { ...ctx, ...item } : ctx) : v;\n  }\n  if (Array.isArray(v)) return v.map(x => mapValue(x, ctx, item));\n  if (!v || typeof v !== 'object') return v;\n  if ('each' in v) return (mapValue(v.each, ctx, item) || []).map(it => mapValue(v.map, ctx, it));\n  if ('or' in v) return v.or.map(x => mapValue(x, ctx, item)).find(x => !empty(x));\n  if ('date' in v) {\n    const d = v.date === 'today' ? relDate('today') : mapValue(v.date, ctx, item);\n    const ok = /^\\d{4}-\\d{2}-\\d{2}$/.test(d || '') && (!v.min || d >= relDate(v.min)) && (!v.max || d <= relDate(v.max));\n    return ok ? d : (v.else ? relDate(v.else) : null);\n  }\n  const out = {};\n  for (const [k, x] of Object.entries(v)) {\n    const r = mapValue(x, ctx, item);\n    if (!empty(r)) out[k] = r;\n  }\n  return out;\n}\n\n// Checks a capsule lists under types.<TYPE>.checks, run in order on one email.\n// Each may set fields on ctx and add to ctx.flags (a human should look), ctx.holds (do not pay / act) or ctx.notes.\n// Needs lib-match.js, lib-checks.js and lib-map.js before it.\nconst digits = s => String(s || '').replace(/\\D/g, '');\nconst nrbOf = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^PL/, '');\n\nconst CHECKS = {\n  // Lines -> catalog: exact code first, then fuzzy name. Sets ctx.lines [{code, qty, rate, raw, score, note}].\n  catalog_match(ctx, c) {\n    const catalog = ctx.lookup(c.lookup).map(r => ({ item_code: r[c.code], item_name: r[c.name], rate: r[c.price] }));\n    const weak = c.weak ?? 0.6, none = c.none ?? 0.35;\n    ctx.lines = (get(ctx.x, c.lines) || []).map(l => {\n      const m = matchLine(l, catalog);\n      const raw = [l.code, l.name, l.unit && `(${l.qty} ${l.unit})`].filter(Boolean).join(' ');\n      const line = { qty: Number(l.qty) > 0 ? Number(l.qty) : 1, raw, score: m.score.toFixed(2) };\n      if (m.score < none) {\n        ctx.flags.push(`no catalog match for \"${raw}\"`);\n        return { ...line, code: c.placeholder, rate: 0, note: interpolate(c.none_note || '{raw}', line) };\n      }\n      if (m.score < weak) {\n        ctx.flags.push(`weak match ${line.score}: \"${raw}\" -> ${m.item_code}`);\n        line.note = interpolate(c.weak_note || '{raw}', line);\n      }\n      return { ...line, code: m.item_code, rate: catalog.find(r => r.item_code === m.item_code).rate || 0 };\n    });\n    if (!ctx.lines.length) throw new Error(`no ${c.lines} found in the email`);\n  },\n\n  // Counterparty -> existing record, by tax id, then by name unless by = \"tax_id\". Sets ctx[c.as].\n  party_match(ctx, c) {\n    const rows = ctx.lookup(c.lookup).map(r => ({ name: r.name, customer_name: r[c.label] || r.name, tax_id: r.tax_id }));\n    const name = c.by === 'tax_id' ? '' : get(ctx.x, c.name), tax = get(ctx.x, c.tax_id);\n    const m = matchParty(name, tax, rows);\n    ctx[c.as] = m.name || c.fallback;\n    if (!m.name) (c.on_miss === 'hold' ? ctx.holds : ctx.flags).push(`${c.as} not found: \"${name || tax || '?'}\"`);\n  },\n\n  // Polish NIP and bank account checksums. Sets ctx.nip, ctx.iban (NRB digits).\n  pl_nip_iban(ctx, c) {\n    ctx.nip = digits(get(ctx.x, c.tax_id || 'nip'));\n    ctx.iban = nrbOf(get(ctx.x, c.account || 'iban'));\n    if (!nipValid(ctx.nip)) ctx.holds.push(`NIP ${ctx.nip || '(missing)'} fails the checksum`);\n    if (!nrbValid(ctx.iban)) ctx.holds.push(`bank account ${ctx.iban || '(missing)'} fails the checksum`);\n  },\n\n  // Polish VAT white list (cached per NIP per day): the taxpayer is active and the account is registered.\n  pl_vat_white_list(ctx, c) {\n    const nip = digits(get(ctx.x, c.tax_id || 'nip')), nrb = nrbOf(get(ctx.x, c.account || 'iban'));\n    const wl = ctx.io('white_list').response;\n    const subject = wl && wl.result && wl.result.subject;\n    if (!wl || !wl.result) ctx.holds.push('VAT white list could not be checked (API error)');\n    else if (!subject) ctx.holds.push(`NIP ${nip} is not on the VAT white list`);\n    else {\n      if (subject.statusVat !== 'Czynny') ctx.holds.push(`VAT status is \"${subject.statusVat}\", not active`);\n      if (!(subject.accountNumbers || []).includes(nrb)) ctx.holds.push(`account ${nrb} is not on the white list for NIP ${nip}`);\n    }\n  },\n\n  // Same counterparty, different bank account than on its last accepted document: classic invoice fraud.\n  account_history(ctx, c) {\n    const prev = ctx.io('account_history').iban, nrb = nrbOf(get(ctx.x, c.account || 'iban'));\n    if (prev && prev !== nrb) ctx.holds.push(`account differs from earlier invoices of this supplier (was ${prev})`);\n  },\n};\n\n// Stage \"checks\" + the first half of \"act\": run the capsule's checks on one email, then map it onto the target document.\n// CFG (injected by core/pipeline.py): { checks, vars, map, dedupe, texts, nodes: { extract, lookup: {name: node}, io: {name: node} } }\n// texts: capsule templates an adapter needs as plain strings (e.g. the hold comment).\nconst email = $('Received').first().json;\nlet x = {};\nif (CFG.nodes.extract) {\n  const ie = $(CFG.nodes.extract).first().json;\n  if (!ie.output) throw new Error('extraction failed: ' + JSON.stringify(ie.error || ie).slice(0, 300));\n  x = ie.output;\n}\nconst ctx = {\n  email: { ...email, sender_name: String(email.sender || '').split('@')[0],\n           text: email.body + (email.pdf_text ? '\\n\\n--- PDF ---\\n' + email.pdf_text : '') },\n  x, flags: [], holds: [], notes: [],\n  lookup: name => $(CFG.nodes.lookup[name]).first().json.data || [],\n  io: name => $(CFG.nodes.io[name]).first().json,\n};\nfor (const c of CFG.checks) CHECKS[c.use](ctx, c);\nctx.hold = ctx.holds.length > 0;\nctx.hold_reason = ctx.holds.join('; ');\nfor (const [k, v] of Object.entries(CFG.vars)) ctx[k] = mapValue(v, ctx);\n\nconst { lookup, io, ...keep } = ctx;\nconst texts = Object.fromEntries(Object.entries(CFG.texts).map(([k, t]) => [k, interpolate(t, ctx)]));\nreturn [{ json: { doc: mapValue(CFG.map, ctx), dedupe: CFG.dedupe && mapValue(CFG.dedupe, ctx), texts, ctx: keep } }];"
+      },
+      "onError": "continueRegularOutput",
+      "id": "e4c951e9-0000-4000-8000-000000000021"
+    },
+    {
+      "name": "Order · create Sales Order",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4160,
+        -1120
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://erpnext-frontend-1:8080/api/resource/Sales%20Order",
+        "options": {
+          "timeout": 20000
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "erpNextApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Order · prepare').first().json.doc) }}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "erpNextApi": {
+          "id": "erpnextLocal0001",
+          "name": "ERPNext local"
+        }
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000022"
+    },
+    {
+      "name": "Order · result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6280,
+        -1120
+      ],
+      "parameters": {
+        "jsCode": "const CFG = {\"doc_label\": \"Sales Order\", \"id_path\": \"data.name\", \"nodes\": {\"prepare\": \"Order · prepare\", \"create\": \"Order · create Sales Order\"}, \"act\": true, \"reply\": {\"pl\": \"Dzień dobry,\\n\\ndziękujemy za zamówienie {x.order_number}. Zarejestrowaliśmy je pod numerem {doc}. Potwierdzenie z terminem dostawy prześlemy po weryfikacji.\\n\\nPozdrawiamy\\nTermoHurt Sp. z o.o.\", \"de\": \"Guten Tag,\\n\\nvielen Dank für Ihre Bestellung {x.order_number}. Wir haben sie unter der Nummer {doc} erfasst. Die Auftragsbestätigung mit Liefertermin folgt nach Prüfung.\\n\\nMit freundlichen Grüßen\\nTermoHurt Sp. z o.o.\", \"en\": \"Hello,\\n\\nthank you for your order {x.order_number}. We have registered it as {doc}. A confirmation with the delivery date will follow after review.\\n\\nBest regards,\\nTermoHurt Sp. z o.o.\"}};\n// Capsule \"map\" values -> document fields. Pure functions.\n//   \"$x.field\"            value from the context (x = LLM extraction, email, check results, vars)\n//   \"$.field\"             value from the current item inside \"each\"\n//   \"text {x.field}\"      template; missing values become empty\n//   {each, map}           list; {date, min, max, else} validated date; {or: [...]} first non-empty\n// Empty results (null, undefined, \"\") are left out of objects, so ERP defaults apply.\nconst DAY = 864e5;\nconst iso = d => d.toISOString().slice(0, 10);\nconst get = (obj, path) => String(path).split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);\nconst empty = v => v == null || v === '';\n\nfunction relDate(s) { // \"today\", \"+14d\", \"-1d\" or a literal date\n  if (s === 'today') return iso(new Date());\n  const m = /^([+-]\\d+)d$/.exec(s || '');\n  return m ? iso(new Date(Date.now() + Number(m[1]) * DAY)) : s;\n}\n\nfunction interpolate(t, ctx) {\n  return t.replace(/\\{([\\w.]+)\\}/g, (_, p) => (empty(get(ctx, p)) ? '' : String(get(ctx, p)))).replace(/ +([.,;:])/g, '$1').trim();\n}\n\nfunction mapValue(v, ctx, item) {\n  if (typeof v === 'string') {\n    if (v.startsWith('$.')) return get(item, v.slice(2));\n    if (v.startsWith('$')) return get(ctx, v.slice(1));\n    return v.includes('{') ? interpolate(v, item ? { ...ctx, ...item } : ctx) : v;\n  }\n  if (Array.isArray(v)) return v.map(x => mapValue(x, ctx, item));\n  if (!v || typeof v !== 'object') return v;\n  if ('each' in v) return (mapValue(v.each, ctx, item) || []).map(it => mapValue(v.map, ctx, it));\n  if ('or' in v) return v.or.map(x => mapValue(x, ctx, item)).find(x => !empty(x));\n  if ('date' in v) {\n    const d = v.date === 'today' ? relDate('today') : mapValue(v.date, ctx, item);\n    const ok = /^\\d{4}-\\d{2}-\\d{2}$/.test(d || '') && (!v.min || d >= relDate(v.min)) && (!v.max || d <= relDate(v.max));\n    return ok ? d : (v.else ? relDate(v.else) : null);\n  }\n  const out = {};\n  for (const [k, x] of Object.entries(v)) {\n    const r = mapValue(x, ctx, item);\n    if (!empty(r)) out[k] = r;\n  }\n  return out;\n}\n\n// Shared result shape for every type + reply drafts (a human sends them). Needs lib-map.js.\n\n// Target errors arrive as escaped JSON inside n8n's error: keep only the human sentence.\nfunction errText(x) {\n  const s = (typeof x === 'string' ? x : JSON.stringify(x || 'unknown error'))\n    .replace(/\\\\+n/g, ' ').replace(/\\\\/g, '').replace(/<[^>]*>/g, '');\n  const m = s.match(/(?:ValidationError|Exception|Error): ([^\"]+)/);\n  return (m ? m[1] : s).trim().slice(0, 400);\n}\n\n// templates: { lang: \"text with {doc} and {x.field}\" } from the capsule's replies file, or null.\nfunction reply(templates, lang, subject, ctx) {\n  if (!templates) return null;\n  const t = templates[lang] || templates.en || Object.values(templates)[0];\n  return { subject: /^(re|aw|odp):/i.test(subject || '') ? subject : `Re: ${subject || ''}`, body: interpolate(t, ctx) };\n}\n\nfunction result(f) {\n  const ctx = $('Received').first().json;\n  return [{ json: {\n    message_id: ctx.message_id, source: ctx.source, sender: ctx.sender, thread_id: ctx.thread_id || null,\n    status: f.status, erp_doc: f.erp_doc || null, note: f.note || null, nip: f.nip || null, iban: f.iban || null,\n    reply_subject: f.reply ? f.reply.subject : null, reply_body: f.reply ? f.reply.body : null,\n    reply_draft: false, duration_ms: Date.now() - ctx.t0,\n  } }];\n}\n\n// Stage \"act\" outcome -> one log row. Status: error > on_hold > draft_needs_check > draft_created; no act = review.\n// CFG: { act, doc_label, id_path, reply, nodes: { prepare, find, create } }\nconst cls = $('Log classification').first().json;\nif (!CFG.act) return result({ status: cls.status, note: `${cls.type || 'unclassified'} (confidence ${cls.confidence ?? '-'}): ${cls.reason}` });\n\nconst prep = $(CFG.nodes.prepare).first().json;\nif (prep.error) return result({ status: 'error', note: errText(prep.error) });\nconst ctx = prep.ctx;\nconst found = CFG.nodes.find ? ($(CFG.nodes.find).first().json.data || [])[0] : null;\nconst res = found ? null : $(CFG.nodes.create).first().json;\nconst id = found ? found.name : get(res, CFG.id_path);\nif (!id) return result({ status: 'error', note: errText(res.error || res), nip: ctx.nip, iban: ctx.iban });\n\nconst note = [ctx.hold && `HOLD: ${ctx.hold_reason}`, ...ctx.flags, found && 'already exists, not updated', ...ctx.notes]\n  .filter(Boolean).join('; ');\nreturn result({\n  status: ctx.hold ? 'on_hold' : ctx.flags.length ? 'draft_needs_check' : 'draft_created',\n  erp_doc: `${CFG.doc_label} ${id}`, note, nip: ctx.nip, iban: ctx.iban,\n  reply: reply(CFG.reply, cls.language, cls.subject, { ...ctx, doc: id }),\n});"
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000023"
+    },
+    {
+      "name": "Inquiry · extract",
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1.2,
+      "position": [
+        3280,
+        -820
+      ],
+      "parameters": {
+        "text": "={{ $('Received').first().json.llm_input }}",
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"contact_name\": {\"type\": \"string\", \"description\": \"Person who wrote, empty if unknown\"},\n    \"company_name\": {\"type\": \"string\", \"description\": \"Their company, empty if unknown\"},\n    \"summary_pl\": {\"type\": \"string\", \"description\": \"One or two sentences in Polish: what they ask about\"}\n  },\n  \"required\": [\"contact_name\", \"company_name\", \"summary_pl\"]\n}\n",
+        "options": {
+          "systemPromptTemplate": "=Extract the sales inquiry sent to TermoHurt Sp. z o.o., a heat pump wholesaler.\ncontact_name is the person who signed, company_name their company (empty if unknown). summary_pl: one or two sentences in Polish for the sales team.\n"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "id": "e4c951e9-0000-4000-8000-000000000024"
+    },
+    {
+      "name": "Inquiry · prepare",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3500,
+        -820
+      ],
+      "parameters": {
+        "jsCode": "const CFG = {\"checks\": [], \"vars\": {}, \"map\": {\"first_name\": {\"or\": [\"$x.contact_name\", \"$email.sender_name\"]}, \"company_name\": \"$x.company_name\", \"email_id\": \"$email.sender\", \"notes\": [{\"note\": \"{x.summary_pl}\\n\\n--- {email.subject} ---\\n{email.body}\"}]}, \"dedupe\": {\"email_id\": \"$email.sender\"}, \"texts\": {}, \"nodes\": {\"lookup\": {}, \"io\": {}, \"extract\": \"Inquiry · extract\"}};\n// Catalog / counterparty matching. Pure functions, prepended to Code nodes by core/pipeline.py.\nconst norm = s => String(s || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD')\n  .replace(/[\\u0300-\\u036f]/g, '').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, ' ').trim();\n\nfunction bigrams(s) {\n  const t = ` ${norm(s)} `, g = new Map();\n  for (let i = 0; i < t.length - 1; i++) g.set(t.slice(i, i + 2), (g.get(t.slice(i, i + 2)) || 0) + 1);\n  return g;\n}\n\n// Sørensen–Dice on character bigrams: 1 = same text, 0 = nothing in common.\nfunction dice(a, b) {\n  const A = bigrams(a), B = bigrams(b);\n  let inter = 0, n = 0;\n  for (const [k, v] of A) { inter += Math.min(v, B.get(k) || 0); n += v; }\n  for (const v of B.values()) n += v;\n  return n && norm(a) && norm(b) ? (2 * inter) / n : 0;\n}\n\nconst numbers = s => new Set(norm(s).match(/\\d+/g) || []);\n\n// \"8 kW\" must not match \"12 kW\": names that both carry numbers but share none are penalised.\nfunction numbersConflict(a, b) {\n  const A = numbers(a), B = numbers(b);\n  return A.size > 0 && B.size > 0 && ![...A].some(n => B.has(n));\n}\n\nfunction matchLine(line, catalog) {\n  const code = String(line.code || '').trim().toUpperCase();\n  const hay = ` ${code} ${String(line.name || '').toUpperCase()} `;\n  const byCode = catalog.find(c => c.item_code.toUpperCase() === code)\n    || catalog.find(c => new RegExp(`[^A-Z0-9-]${c.item_code.toUpperCase()}[^A-Z0-9-]`).test(hay));\n  if (byCode) return { item_code: byCode.item_code, score: 1, by: 'code' };\n  let best = { item_code: null, score: 0, by: 'name' };\n  for (const c of catalog) {\n    let s = Math.max(dice(line.name_pl, c.item_name), dice(line.name, c.item_name));\n    if (numbersConflict(`${line.name} ${line.name_pl}`, c.item_name)) s *= 0.7;\n    if (s > best.score) best = { item_code: c.item_code, score: s, by: 'name' };\n  }\n  return best;\n}\n\nconst normTax = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^PL(?=\\d)/, '');\n\nfunction matchParty(name, taxId, customers, min = 0.6) {\n  const t = normTax(taxId);\n  const byTax = t && customers.find(c => normTax(c.tax_id) === t);\n  if (byTax) return { name: byTax.name, score: 1, by: 'tax_id' };\n  let best = { name: null, score: 0, by: 'name' };\n  for (const c of customers) {\n    let s = dice(name, c.customer_name);\n    // \"Acme\" written in the email vs \"Acme Sp. j.\" in the target system: whole-word prefix/containment counts as a match.\n    const a = norm(name), b = norm(c.customer_name);\n    if (a.length >= 4 && ` ${b} `.includes(` ${a} `)) s = Math.max(s, 0.9);\n    if (s > best.score) best = { name: c.name, score: s, by: 'name' };\n  }\n  return best.score >= min ? best : { name: null, score: best.score, by: 'none' };\n}\n\n// Polish NIP and bank account (NRB) checksums. Pure functions.\nfunction nipValid(nip) {\n  const d = String(nip || '').replace(/\\D/g, '');\n  if (d.length !== 10) return false;\n  const w = [6, 5, 7, 2, 3, 4, 5, 6, 7];\n  const c = w.reduce((s, x, i) => s + x * Number(d[i]), 0) % 11;\n  return c !== 10 && c === Number(d[9]);\n}\n\n// NRB = 26 digits of a Polish IBAN without \"PL\"; valid when IBAN mod 97 == 1.\nfunction nrbValid(nrb) {\n  const d = String(nrb || '').replace(/\\s/g, '').toUpperCase().replace(/^PL/, '');\n  if (!/^\\d{26}$/.test(d)) return false;\n  const s = d.slice(2) + '2521' + d.slice(0, 2); // P=25, L=21\n  let r = 0;\n  for (const ch of s) r = (r * 10 + Number(ch)) % 97;\n  return r === 1;\n}\n\n// Capsule \"map\" values -> document fields. Pure functions.\n//   \"$x.field\"            value from the context (x = LLM extraction, email, check results, vars)\n//   \"$.field\"             value from the current item inside \"each\"\n//   \"text {x.field}\"      template; missing values become empty\n//   {each, map}           list; {date, min, max, else} validated date; {or: [...]} first non-empty\n// Empty results (null, undefined, \"\") are left out of objects, so ERP defaults apply.\nconst DAY = 864e5;\nconst iso = d => d.toISOString().slice(0, 10);\nconst get = (obj, path) => String(path).split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);\nconst empty = v => v == null || v === '';\n\nfunction relDate(s) { // \"today\", \"+14d\", \"-1d\" or a literal date\n  if (s === 'today') return iso(new Date());\n  const m = /^([+-]\\d+)d$/.exec(s || '');\n  return m ? iso(new Date(Date.now() + Number(m[1]) * DAY)) : s;\n}\n\nfunction interpolate(t, ctx) {\n  return t.replace(/\\{([\\w.]+)\\}/g, (_, p) => (empty(get(ctx, p)) ? '' : String(get(ctx, p)))).replace(/ +([.,;:])/g, '$1').trim();\n}\n\nfunction mapValue(v, ctx, item) {\n  if (typeof v === 'string') {\n    if (v.startsWith('$.')) return get(item, v.slice(2));\n    if (v.startsWith('$')) return get(ctx, v.slice(1));\n    return v.includes('{') ? interpolate(v, item ? { ...ctx, ...item } : ctx) : v;\n  }\n  if (Array.isArray(v)) return v.map(x => mapValue(x, ctx, item));\n  if (!v || typeof v !== 'object') return v;\n  if ('each' in v) return (mapValue(v.each, ctx, item) || []).map(it => mapValue(v.map, ctx, it));\n  if ('or' in v) return v.or.map(x => mapValue(x, ctx, item)).find(x => !empty(x));\n  if ('date' in v) {\n    const d = v.date === 'today' ? relDate('today') : mapValue(v.date, ctx, item);\n    const ok = /^\\d{4}-\\d{2}-\\d{2}$/.test(d || '') && (!v.min || d >= relDate(v.min)) && (!v.max || d <= relDate(v.max));\n    return ok ? d : (v.else ? relDate(v.else) : null);\n  }\n  const out = {};\n  for (const [k, x] of Object.entries(v)) {\n    const r = mapValue(x, ctx, item);\n    if (!empty(r)) out[k] = r;\n  }\n  return out;\n}\n\n// Checks a capsule lists under types.<TYPE>.checks, run in order on one email.\n// Each may set fields on ctx and add to ctx.flags (a human should look), ctx.holds (do not pay / act) or ctx.notes.\n// Needs lib-match.js, lib-checks.js and lib-map.js before it.\nconst digits = s => String(s || '').replace(/\\D/g, '');\nconst nrbOf = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^PL/, '');\n\nconst CHECKS = {\n  // Lines -> catalog: exact code first, then fuzzy name. Sets ctx.lines [{code, qty, rate, raw, score, note}].\n  catalog_match(ctx, c) {\n    const catalog = ctx.lookup(c.lookup).map(r => ({ item_code: r[c.code], item_name: r[c.name], rate: r[c.price] }));\n    const weak = c.weak ?? 0.6, none = c.none ?? 0.35;\n    ctx.lines = (get(ctx.x, c.lines) || []).map(l => {\n      const m = matchLine(l, catalog);\n      const raw = [l.code, l.name, l.unit && `(${l.qty} ${l.unit})`].filter(Boolean).join(' ');\n      const line = { qty: Number(l.qty) > 0 ? Number(l.qty) : 1, raw, score: m.score.toFixed(2) };\n      if (m.score < none) {\n        ctx.flags.push(`no catalog match for \"${raw}\"`);\n        return { ...line, code: c.placeholder, rate: 0, note: interpolate(c.none_note || '{raw}', line) };\n      }\n      if (m.score < weak) {\n        ctx.flags.push(`weak match ${line.score}: \"${raw}\" -> ${m.item_code}`);\n        line.note = interpolate(c.weak_note || '{raw}', line);\n      }\n      return { ...line, code: m.item_code, rate: catalog.find(r => r.item_code === m.item_code).rate || 0 };\n    });\n    if (!ctx.lines.length) throw new Error(`no ${c.lines} found in the email`);\n  },\n\n  // Counterparty -> existing record, by tax id, then by name unless by = \"tax_id\". Sets ctx[c.as].\n  party_match(ctx, c) {\n    const rows = ctx.lookup(c.lookup).map(r => ({ name: r.name, customer_name: r[c.label] || r.name, tax_id: r.tax_id }));\n    const name = c.by === 'tax_id' ? '' : get(ctx.x, c.name), tax = get(ctx.x, c.tax_id);\n    const m = matchParty(name, tax, rows);\n    ctx[c.as] = m.name || c.fallback;\n    if (!m.name) (c.on_miss === 'hold' ? ctx.holds : ctx.flags).push(`${c.as} not found: \"${name || tax || '?'}\"`);\n  },\n\n  // Polish NIP and bank account checksums. Sets ctx.nip, ctx.iban (NRB digits).\n  pl_nip_iban(ctx, c) {\n    ctx.nip = digits(get(ctx.x, c.tax_id || 'nip'));\n    ctx.iban = nrbOf(get(ctx.x, c.account || 'iban'));\n    if (!nipValid(ctx.nip)) ctx.holds.push(`NIP ${ctx.nip || '(missing)'} fails the checksum`);\n    if (!nrbValid(ctx.iban)) ctx.holds.push(`bank account ${ctx.iban || '(missing)'} fails the checksum`);\n  },\n\n  // Polish VAT white list (cached per NIP per day): the taxpayer is active and the account is registered.\n  pl_vat_white_list(ctx, c) {\n    const nip = digits(get(ctx.x, c.tax_id || 'nip')), nrb = nrbOf(get(ctx.x, c.account || 'iban'));\n    const wl = ctx.io('white_list').response;\n    const subject = wl && wl.result && wl.result.subject;\n    if (!wl || !wl.result) ctx.holds.push('VAT white list could not be checked (API error)');\n    else if (!subject) ctx.holds.push(`NIP ${nip} is not on the VAT white list`);\n    else {\n      if (subject.statusVat !== 'Czynny') ctx.holds.push(`VAT status is \"${subject.statusVat}\", not active`);\n      if (!(subject.accountNumbers || []).includes(nrb)) ctx.holds.push(`account ${nrb} is not on the white list for NIP ${nip}`);\n    }\n  },\n\n  // Same counterparty, different bank account than on its last accepted document: classic invoice fraud.\n  account_history(ctx, c) {\n    const prev = ctx.io('account_history').iban, nrb = nrbOf(get(ctx.x, c.account || 'iban'));\n    if (prev && prev !== nrb) ctx.holds.push(`account differs from earlier invoices of this supplier (was ${prev})`);\n  },\n};\n\n// Stage \"checks\" + the first half of \"act\": run the capsule's checks on one email, then map it onto the target document.\n// CFG (injected by core/pipeline.py): { checks, vars, map, dedupe, texts, nodes: { extract, lookup: {name: node}, io: {name: node} } }\n// texts: capsule templates an adapter needs as plain strings (e.g. the hold comment).\nconst email = $('Received').first().json;\nlet x = {};\nif (CFG.nodes.extract) {\n  const ie = $(CFG.nodes.extract).first().json;\n  if (!ie.output) throw new Error('extraction failed: ' + JSON.stringify(ie.error || ie).slice(0, 300));\n  x = ie.output;\n}\nconst ctx = {\n  email: { ...email, sender_name: String(email.sender || '').split('@')[0],\n           text: email.body + (email.pdf_text ? '\\n\\n--- PDF ---\\n' + email.pdf_text : '') },\n  x, flags: [], holds: [], notes: [],\n  lookup: name => $(CFG.nodes.lookup[name]).first().json.data || [],\n  io: name => $(CFG.nodes.io[name]).first().json,\n};\nfor (const c of CFG.checks) CHECKS[c.use](ctx, c);\nctx.hold = ctx.holds.length > 0;\nctx.hold_reason = ctx.holds.join('; ');\nfor (const [k, v] of Object.entries(CFG.vars)) ctx[k] = mapValue(v, ctx);\n\nconst { lookup, io, ...keep } = ctx;\nconst texts = Object.fromEntries(Object.entries(CFG.texts).map(([k, t]) => [k, interpolate(t, ctx)]));\nreturn [{ json: { doc: mapValue(CFG.map, ctx), dedupe: CFG.dedupe && mapValue(CFG.dedupe, ctx), texts, ctx: keep } }];"
+      },
+      "onError": "continueRegularOutput",
+      "id": "e4c951e9-0000-4000-8000-000000000025"
+    },
+    {
+      "name": "Inquiry · find Lead",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3720,
+        -820
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'http://erpnext-frontend-1:8080/api/resource/Lead?fields=' + encodeURIComponent('[\"name\"]') + '&filters=' + encodeURIComponent(JSON.stringify(Object.entries($json.dedupe || {}).map(([k, v]) => [k, '=', v]))) }}",
+        "options": {
+          "timeout": 20000
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "erpNextApi"
+      },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "erpNextApi": {
+          "id": "erpnextLocal0001",
+          "name": "ERPNext local"
+        }
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000026"
+    },
+    {
+      "name": "Inquiry · exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3940,
+        -820
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ ($json.data || []).length > 0 && !$('Inquiry · prepare').first().json.error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000027"
+    },
+    {
+      "name": "Inquiry · create Lead",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4160,
+        -820
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://erpnext-frontend-1:8080/api/resource/Lead",
+        "options": {
+          "timeout": 20000
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "erpNextApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Inquiry · prepare').first().json.doc) }}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "erpNextApi": {
+          "id": "erpnextLocal0001",
+          "name": "ERPNext local"
+        }
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000028"
+    },
+    {
+      "name": "Inquiry · result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6280,
+        -820
+      ],
+      "parameters": {
+        "jsCode": "const CFG = {\"doc_label\": \"Lead\", \"id_path\": \"data.name\", \"nodes\": {\"prepare\": \"Inquiry · prepare\", \"find\": \"Inquiry · find Lead\", \"create\": \"Inquiry · create Lead\"}, \"act\": true, \"reply\": {\"pl\": \"Dzień dobry,\\n\\ndziękujemy za zapytanie. Przygotujemy ofertę i odezwiemy się w ciągu jednego dnia roboczego.\\n\\nPozdrawiamy\\nTermoHurt Sp. z o.o.\", \"de\": \"Guten Tag,\\n\\nvielen Dank für Ihre Anfrage. Wir erstellen ein Angebot und melden uns innerhalb eines Werktages.\\n\\nMit freundlichen Grüßen\\nTermoHurt Sp. z o.o.\", \"en\": \"Hello,\\n\\nthank you for your inquiry. We will prepare an offer and get back to you within one business day.\\n\\nBest regards,\\nTermoHurt Sp. z o.o.\"}};\n// Capsule \"map\" values -> document fields. Pure functions.\n//   \"$x.field\"            value from the context (x = LLM extraction, email, check results, vars)\n//   \"$.field\"             value from the current item inside \"each\"\n//   \"text {x.field}\"      template; missing values become empty\n//   {each, map}           list; {date, min, max, else} validated date; {or: [...]} first non-empty\n// Empty results (null, undefined, \"\") are left out of objects, so ERP defaults apply.\nconst DAY = 864e5;\nconst iso = d => d.toISOString().slice(0, 10);\nconst get = (obj, path) => String(path).split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);\nconst empty = v => v == null || v === '';\n\nfunction relDate(s) { // \"today\", \"+14d\", \"-1d\" or a literal date\n  if (s === 'today') return iso(new Date());\n  const m = /^([+-]\\d+)d$/.exec(s || '');\n  return m ? iso(new Date(Date.now() + Number(m[1]) * DAY)) : s;\n}\n\nfunction interpolate(t, ctx) {\n  return t.replace(/\\{([\\w.]+)\\}/g, (_, p) => (empty(get(ctx, p)) ? '' : String(get(ctx, p)))).replace(/ +([.,;:])/g, '$1').trim();\n}\n\nfunction mapValue(v, ctx, item) {\n  if (typeof v === 'string') {\n    if (v.startsWith('$.')) return get(item, v.slice(2));\n    if (v.startsWith('$')) return get(ctx, v.slice(1));\n    return v.includes('{') ? interpolate(v, item ? { ...ctx, ...item } : ctx) : v;\n  }\n  if (Array.isArray(v)) return v.map(x => mapValue(x, ctx, item));\n  if (!v || typeof v !== 'object') return v;\n  if ('each' in v) return (mapValue(v.each, ctx, item) || []).map(it => mapValue(v.map, ctx, it));\n  if ('or' in v) return v.or.map(x => mapValue(x, ctx, item)).find(x => !empty(x));\n  if ('date' in v) {\n    const d = v.date === 'today' ? relDate('today') : mapValue(v.date, ctx, item);\n    const ok = /^\\d{4}-\\d{2}-\\d{2}$/.test(d || '') && (!v.min || d >= relDate(v.min)) && (!v.max || d <= relDate(v.max));\n    return ok ? d : (v.else ? relDate(v.else) : null);\n  }\n  const out = {};\n  for (const [k, x] of Object.entries(v)) {\n    const r = mapValue(x, ctx, item);\n    if (!empty(r)) out[k] = r;\n  }\n  return out;\n}\n\n// Shared result shape for every type + reply drafts (a human sends them). Needs lib-map.js.\n\n// Target errors arrive as escaped JSON inside n8n's error: keep only the human sentence.\nfunction errText(x) {\n  const s = (typeof x === 'string' ? x : JSON.stringify(x || 'unknown error'))\n    .replace(/\\\\+n/g, ' ').replace(/\\\\/g, '').replace(/<[^>]*>/g, '');\n  const m = s.match(/(?:ValidationError|Exception|Error): ([^\"]+)/);\n  return (m ? m[1] : s).trim().slice(0, 400);\n}\n\n// templates: { lang: \"text with {doc} and {x.field}\" } from the capsule's replies file, or null.\nfunction reply(templates, lang, subject, ctx) {\n  if (!templates) return null;\n  const t = templates[lang] || templates.en || Object.values(templates)[0];\n  return { subject: /^(re|aw|odp):/i.test(subject || '') ? subject : `Re: ${subject || ''}`, body: interpolate(t, ctx) };\n}\n\nfunction result(f) {\n  const ctx = $('Received').first().json;\n  return [{ json: {\n    message_id: ctx.message_id, source: ctx.source, sender: ctx.sender, thread_id: ctx.thread_id || null,\n    status: f.status, erp_doc: f.erp_doc || null, note: f.note || null, nip: f.nip || null, iban: f.iban || null,\n    reply_subject: f.reply ? f.reply.subject : null, reply_body: f.reply ? f.reply.body : null,\n    reply_draft: false, duration_ms: Date.now() - ctx.t0,\n  } }];\n}\n\n// Stage \"act\" outcome -> one log row. Status: error > on_hold > draft_needs_check > draft_created; no act = review.\n// CFG: { act, doc_label, id_path, reply, nodes: { prepare, find, create } }\nconst cls = $('Log classification').first().json;\nif (!CFG.act) return result({ status: cls.status, note: `${cls.type || 'unclassified'} (confidence ${cls.confidence ?? '-'}): ${cls.reason}` });\n\nconst prep = $(CFG.nodes.prepare).first().json;\nif (prep.error) return result({ status: 'error', note: errText(prep.error) });\nconst ctx = prep.ctx;\nconst found = CFG.nodes.find ? ($(CFG.nodes.find).first().json.data || [])[0] : null;\nconst res = found ? null : $(CFG.nodes.create).first().json;\nconst id = found ? found.name : get(res, CFG.id_path);\nif (!id) return result({ status: 'error', note: errText(res.error || res), nip: ctx.nip, iban: ctx.iban });\n\nconst note = [ctx.hold && `HOLD: ${ctx.hold_reason}`, ...ctx.flags, found && 'already exists, not updated', ...ctx.notes]\n  .filter(Boolean).join('; ');\nreturn result({\n  status: ctx.hold ? 'on_hold' : ctx.flags.length ? 'draft_needs_check' : 'draft_created',\n  erp_doc: `${CFG.doc_label} ${id}`, note, nip: ctx.nip, iban: ctx.iban,\n  reply: reply(CFG.reply, cls.language, cls.subject, { ...ctx, doc: id }),\n});"
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000029"
+    },
+    {
+      "name": "Invoice · extract",
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1.2,
+      "position": [
+        3280,
+        -520
+      ],
+      "parameters": {
+        "text": "={{ $('Received').first().json.llm_input }}",
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"supplier_name\": {\"type\": \"string\"},\n    \"nip\": {\"type\": \"string\", \"description\": \"Seller's NIP, digits only\"},\n    \"iban\": {\"type\": \"string\", \"description\": \"Seller's bank account exactly as on the invoice\"},\n    \"invoice_number\": {\"type\": \"string\"},\n    \"issue_date\": {\"type\": \"string\", \"description\": \"YYYY-MM-DD\"},\n    \"due_date\": {\"type\": \"string\", \"description\": \"YYYY-MM-DD, empty if not given\"},\n    \"net\": {\"type\": \"number\"},\n    \"vat\": {\"type\": \"number\"},\n    \"gross\": {\"type\": \"number\"},\n    \"currency\": {\"type\": \"string\"}\n  },\n  \"required\": [\"supplier_name\", \"nip\", \"iban\", \"invoice_number\", \"issue_date\", \"due_date\", \"net\", \"vat\", \"gross\", \"currency\"]\n}\n",
+        "options": {
+          "systemPromptTemplate": "=Extract the cost invoice that TermoHurt Sp. z o.o. received from a supplier. TermoHurt is the buyer (nabywca); extract the SELLER (sprzedawca).\n- nip: the seller's NIP, digits only.\n- iban: the seller's bank account exactly as printed.\n- Dates as YYYY-MM-DD. Amounts as numbers (24 000,00 -> 24000.00). currency defaults to PLN.\n"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "id": "e4c951e9-0000-4000-8000-000000000030"
+    },
+    {
+      "name": "Invoice · lookup suppliers",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3500,
+        -520
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "http://erpnext-frontend-1:8080/api/resource/Supplier?fields=%5B%22name%22%2C+%22supplier_name%22%2C+%22tax_id%22%5D&limit_page_length=0",
+        "options": {
+          "timeout": 20000
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "erpNextApi"
+      },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "erpNextApi": {
+          "id": "erpnextLocal0001",
+          "name": "ERPNext local"
+        }
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000031"
+    },
+    {
+      "name": "Invoice · white list cache",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3720,
+        -520
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select response from wl_cache where nip = $1 and (day = current_date or day is null) order by day nulls first limit 1",
+        "options": {
+          "queryReplacement": "={{ [String($('Invoice · extract').first().json.output?.[\"nip\"] || '').replace(/\\D/g, '') || '-'] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "pgLogLocal000001",
+          "name": "Postgres log"
+        }
+      },
+      "alwaysOutputData": true,
+      "id": "e4c951e9-0000-4000-8000-000000000032"
+    },
+    {
+      "name": "Invoice · cached?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3940,
+        -520
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ !!$json.response }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000033"
+    },
+    {
+      "name": "Invoice · call white list",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4160,
+        -360
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://wykazpodatnikowvat.mf.gov.pl/api/search/nip/' + String($('Invoice · extract').first().json.output?.[\"nip\"] || '').replace(/\\D/g, '') + '?date=' + $now.toFormat('yyyy-MM-dd') }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
+      "id": "e4c951e9-0000-4000-8000-000000000034"
+    },
+    {
+      "name": "Invoice · save white list",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        4380,
+        -360
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "insert into wl_cache (nip, day, response) select $1, current_date, $2::jsonb where $3::boolean on conflict (nip, day) do update set response = excluded.response returning response",
+        "options": {
+          "queryReplacement": "={{ [String($('Invoice · extract').first().json.output?.[\"nip\"] || '').replace(/\\D/g, ''), JSON.stringify($json), !!$json.result] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "pgLogLocal000001",
+          "name": "Postgres log"
+        }
+      },
+      "alwaysOutputData": true,
+      "id": "e4c951e9-0000-4000-8000-000000000035"
+    },
+    {
+      "name": "Invoice · white list",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4600,
+        -520
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: { response: $input.first().json.response ?? null } }];"
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000036"
+    },
+    {
+      "name": "Invoice · account history",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        4820,
+        -520
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select iban from email_log where capsule = $3 and nip = $1 and iban is not null and message_id <> $2 and status = 'draft_created' order by logged_at desc limit 1",
+        "options": {
+          "queryReplacement": "={{ [String($('Invoice · extract').first().json.output?.[\"nip\"] || '').replace(/\\D/g, ''), $('Received').first().json.message_id, \"termohurt\"] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "pgLogLocal000001",
+          "name": "Postgres log"
+        }
+      },
+      "alwaysOutputData": true,
+      "id": "e4c951e9-0000-4000-8000-000000000037"
+    },
+    {
+      "name": "Invoice · prepare",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5040,
+        -520
+      ],
+      "parameters": {
+        "jsCode": "const CFG = {\"checks\": [{\"use\": \"pl_nip_iban\"}, {\"use\": \"pl_vat_white_list\"}, {\"use\": \"account_history\"}, {\"use\": \"party_match\", \"lookup\": \"suppliers\", \"as\": \"supplier\", \"tax_id\": \"nip\", \"by\": \"tax_id\", \"label\": \"supplier_name\", \"fallback\": \"Dostawca do weryfikacji\", \"on_miss\": \"hold\"}], \"vars\": {}, \"map\": {\"supplier\": \"$supplier\", \"bill_no\": \"$x.invoice_number\", \"bill_date\": {\"date\": \"$x.issue_date\", \"max\": \"today\"}, \"due_date\": {\"date\": \"$x.due_date\", \"min\": \"today\", \"else\": \"today\"}, \"items\": [{\"item_code\": \"TH-COST\", \"qty\": 1, \"rate\": \"$x.net\"}], \"remarks\": \"From e-mail \\\"{email.subject}\\\" ({email.sender}). Net {x.net}, VAT {x.vat}, gross {x.gross} {x.currency}. Account {iban}.\"}, \"dedupe\": null, \"texts\": {\"hold_comment\": \"HOLD – do not pay before checking: {hold_reason}\"}, \"nodes\": {\"lookup\": {\"suppliers\": \"Invoice · lookup suppliers\"}, \"io\": {\"white_list\": \"Invoice · white list\", \"account_history\": \"Invoice · account history\"}, \"extract\": \"Invoice · extract\"}};\n// Catalog / counterparty matching. Pure functions, prepended to Code nodes by core/pipeline.py.\nconst norm = s => String(s || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD')\n  .replace(/[\\u0300-\\u036f]/g, '').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, ' ').trim();\n\nfunction bigrams(s) {\n  const t = ` ${norm(s)} `, g = new Map();\n  for (let i = 0; i < t.length - 1; i++) g.set(t.slice(i, i + 2), (g.get(t.slice(i, i + 2)) || 0) + 1);\n  return g;\n}\n\n// Sørensen–Dice on character bigrams: 1 = same text, 0 = nothing in common.\nfunction dice(a, b) {\n  const A = bigrams(a), B = bigrams(b);\n  let inter = 0, n = 0;\n  for (const [k, v] of A) { inter += Math.min(v, B.get(k) || 0); n += v; }\n  for (const v of B.values()) n += v;\n  return n && norm(a) && norm(b) ? (2 * inter) / n : 0;\n}\n\nconst numbers = s => new Set(norm(s).match(/\\d+/g) || []);\n\n// \"8 kW\" must not match \"12 kW\": names that both carry numbers but share none are penalised.\nfunction numbersConflict(a, b) {\n  const A = numbers(a), B = numbers(b);\n  return A.size > 0 && B.size > 0 && ![...A].some(n => B.has(n));\n}\n\nfunction matchLine(line, catalog) {\n  const code = String(line.code || '').trim().toUpperCase();\n  const hay = ` ${code} ${String(line.name || '').toUpperCase()} `;\n  const byCode = catalog.find(c => c.item_code.toUpperCase() === code)\n    || catalog.find(c => new RegExp(`[^A-Z0-9-]${c.item_code.toUpperCase()}[^A-Z0-9-]`).test(hay));\n  if (byCode) return { item_code: byCode.item_code, score: 1, by: 'code' };\n  let best = { item_code: null, score: 0, by: 'name' };\n  for (const c of catalog) {\n    let s = Math.max(dice(line.name_pl, c.item_name), dice(line.name, c.item_name));\n    if (numbersConflict(`${line.name} ${line.name_pl}`, c.item_name)) s *= 0.7;\n    if (s > best.score) best = { item_code: c.item_code, score: s, by: 'name' };\n  }\n  return best;\n}\n\nconst normTax = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^PL(?=\\d)/, '');\n\nfunction matchParty(name, taxId, customers, min = 0.6) {\n  const t = normTax(taxId);\n  const byTax = t && customers.find(c => normTax(c.tax_id) === t);\n  if (byTax) return { name: byTax.name, score: 1, by: 'tax_id' };\n  let best = { name: null, score: 0, by: 'name' };\n  for (const c of customers) {\n    let s = dice(name, c.customer_name);\n    // \"Acme\" written in the email vs \"Acme Sp. j.\" in the target system: whole-word prefix/containment counts as a match.\n    const a = norm(name), b = norm(c.customer_name);\n    if (a.length >= 4 && ` ${b} `.includes(` ${a} `)) s = Math.max(s, 0.9);\n    if (s > best.score) best = { name: c.name, score: s, by: 'name' };\n  }\n  return best.score >= min ? best : { name: null, score: best.score, by: 'none' };\n}\n\n// Polish NIP and bank account (NRB) checksums. Pure functions.\nfunction nipValid(nip) {\n  const d = String(nip || '').replace(/\\D/g, '');\n  if (d.length !== 10) return false;\n  const w = [6, 5, 7, 2, 3, 4, 5, 6, 7];\n  const c = w.reduce((s, x, i) => s + x * Number(d[i]), 0) % 11;\n  return c !== 10 && c === Number(d[9]);\n}\n\n// NRB = 26 digits of a Polish IBAN without \"PL\"; valid when IBAN mod 97 == 1.\nfunction nrbValid(nrb) {\n  const d = String(nrb || '').replace(/\\s/g, '').toUpperCase().replace(/^PL/, '');\n  if (!/^\\d{26}$/.test(d)) return false;\n  const s = d.slice(2) + '2521' + d.slice(0, 2); // P=25, L=21\n  let r = 0;\n  for (const ch of s) r = (r * 10 + Number(ch)) % 97;\n  return r === 1;\n}\n\n// Capsule \"map\" values -> document fields. Pure functions.\n//   \"$x.field\"            value from the context (x = LLM extraction, email, check results, vars)\n//   \"$.field\"             value from the current item inside \"each\"\n//   \"text {x.field}\"      template; missing values become empty\n//   {each, map}           list; {date, min, max, else} validated date; {or: [...]} first non-empty\n// Empty results (null, undefined, \"\") are left out of objects, so ERP defaults apply.\nconst DAY = 864e5;\nconst iso = d => d.toISOString().slice(0, 10);\nconst get = (obj, path) => String(path).split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);\nconst empty = v => v == null || v === '';\n\nfunction relDate(s) { // \"today\", \"+14d\", \"-1d\" or a literal date\n  if (s === 'today') return iso(new Date());\n  const m = /^([+-]\\d+)d$/.exec(s || '');\n  return m ? iso(new Date(Date.now() + Number(m[1]) * DAY)) : s;\n}\n\nfunction interpolate(t, ctx) {\n  return t.replace(/\\{([\\w.]+)\\}/g, (_, p) => (empty(get(ctx, p)) ? '' : String(get(ctx, p)))).replace(/ +([.,;:])/g, '$1').trim();\n}\n\nfunction mapValue(v, ctx, item) {\n  if (typeof v === 'string') {\n    if (v.startsWith('$.')) return get(item, v.slice(2));\n    if (v.startsWith('$')) return get(ctx, v.slice(1));\n    return v.includes('{') ? interpolate(v, item ? { ...ctx, ...item } : ctx) : v;\n  }\n  if (Array.isArray(v)) return v.map(x => mapValue(x, ctx, item));\n  if (!v || typeof v !== 'object') return v;\n  if ('each' in v) return (mapValue(v.each, ctx, item) || []).map(it => mapValue(v.map, ctx, it));\n  if ('or' in v) return v.or.map(x => mapValue(x, ctx, item)).find(x => !empty(x));\n  if ('date' in v) {\n    const d = v.date === 'today' ? relDate('today') : mapValue(v.date, ctx, item);\n    const ok = /^\\d{4}-\\d{2}-\\d{2}$/.test(d || '') && (!v.min || d >= relDate(v.min)) && (!v.max || d <= relDate(v.max));\n    return ok ? d : (v.else ? relDate(v.else) : null);\n  }\n  const out = {};\n  for (const [k, x] of Object.entries(v)) {\n    const r = mapValue(x, ctx, item);\n    if (!empty(r)) out[k] = r;\n  }\n  return out;\n}\n\n// Checks a capsule lists under types.<TYPE>.checks, run in order on one email.\n// Each may set fields on ctx and add to ctx.flags (a human should look), ctx.holds (do not pay / act) or ctx.notes.\n// Needs lib-match.js, lib-checks.js and lib-map.js before it.\nconst digits = s => String(s || '').replace(/\\D/g, '');\nconst nrbOf = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^PL/, '');\n\nconst CHECKS = {\n  // Lines -> catalog: exact code first, then fuzzy name. Sets ctx.lines [{code, qty, rate, raw, score, note}].\n  catalog_match(ctx, c) {\n    const catalog = ctx.lookup(c.lookup).map(r => ({ item_code: r[c.code], item_name: r[c.name], rate: r[c.price] }));\n    const weak = c.weak ?? 0.6, none = c.none ?? 0.35;\n    ctx.lines = (get(ctx.x, c.lines) || []).map(l => {\n      const m = matchLine(l, catalog);\n      const raw = [l.code, l.name, l.unit && `(${l.qty} ${l.unit})`].filter(Boolean).join(' ');\n      const line = { qty: Number(l.qty) > 0 ? Number(l.qty) : 1, raw, score: m.score.toFixed(2) };\n      if (m.score < none) {\n        ctx.flags.push(`no catalog match for \"${raw}\"`);\n        return { ...line, code: c.placeholder, rate: 0, note: interpolate(c.none_note || '{raw}', line) };\n      }\n      if (m.score < weak) {\n        ctx.flags.push(`weak match ${line.score}: \"${raw}\" -> ${m.item_code}`);\n        line.note = interpolate(c.weak_note || '{raw}', line);\n      }\n      return { ...line, code: m.item_code, rate: catalog.find(r => r.item_code === m.item_code).rate || 0 };\n    });\n    if (!ctx.lines.length) throw new Error(`no ${c.lines} found in the email`);\n  },\n\n  // Counterparty -> existing record, by tax id, then by name unless by = \"tax_id\". Sets ctx[c.as].\n  party_match(ctx, c) {\n    const rows = ctx.lookup(c.lookup).map(r => ({ name: r.name, customer_name: r[c.label] || r.name, tax_id: r.tax_id }));\n    const name = c.by === 'tax_id' ? '' : get(ctx.x, c.name), tax = get(ctx.x, c.tax_id);\n    const m = matchParty(name, tax, rows);\n    ctx[c.as] = m.name || c.fallback;\n    if (!m.name) (c.on_miss === 'hold' ? ctx.holds : ctx.flags).push(`${c.as} not found: \"${name || tax || '?'}\"`);\n  },\n\n  // Polish NIP and bank account checksums. Sets ctx.nip, ctx.iban (NRB digits).\n  pl_nip_iban(ctx, c) {\n    ctx.nip = digits(get(ctx.x, c.tax_id || 'nip'));\n    ctx.iban = nrbOf(get(ctx.x, c.account || 'iban'));\n    if (!nipValid(ctx.nip)) ctx.holds.push(`NIP ${ctx.nip || '(missing)'} fails the checksum`);\n    if (!nrbValid(ctx.iban)) ctx.holds.push(`bank account ${ctx.iban || '(missing)'} fails the checksum`);\n  },\n\n  // Polish VAT white list (cached per NIP per day): the taxpayer is active and the account is registered.\n  pl_vat_white_list(ctx, c) {\n    const nip = digits(get(ctx.x, c.tax_id || 'nip')), nrb = nrbOf(get(ctx.x, c.account || 'iban'));\n    const wl = ctx.io('white_list').response;\n    const subject = wl && wl.result && wl.result.subject;\n    if (!wl || !wl.result) ctx.holds.push('VAT white list could not be checked (API error)');\n    else if (!subject) ctx.holds.push(`NIP ${nip} is not on the VAT white list`);\n    else {\n      if (subject.statusVat !== 'Czynny') ctx.holds.push(`VAT status is \"${subject.statusVat}\", not active`);\n      if (!(subject.accountNumbers || []).includes(nrb)) ctx.holds.push(`account ${nrb} is not on the white list for NIP ${nip}`);\n    }\n  },\n\n  // Same counterparty, different bank account than on its last accepted document: classic invoice fraud.\n  account_history(ctx, c) {\n    const prev = ctx.io('account_history').iban, nrb = nrbOf(get(ctx.x, c.account || 'iban'));\n    if (prev && prev !== nrb) ctx.holds.push(`account differs from earlier invoices of this supplier (was ${prev})`);\n  },\n};\n\n// Stage \"checks\" + the first half of \"act\": run the capsule's checks on one email, then map it onto the target document.\n// CFG (injected by core/pipeline.py): { checks, vars, map, dedupe, texts, nodes: { extract, lookup: {name: node}, io: {name: node} } }\n// texts: capsule templates an adapter needs as plain strings (e.g. the hold comment).\nconst email = $('Received').first().json;\nlet x = {};\nif (CFG.nodes.extract) {\n  const ie = $(CFG.nodes.extract).first().json;\n  if (!ie.output) throw new Error('extraction failed: ' + JSON.stringify(ie.error || ie).slice(0, 300));\n  x = ie.output;\n}\nconst ctx = {\n  email: { ...email, sender_name: String(email.sender || '').split('@')[0],\n           text: email.body + (email.pdf_text ? '\\n\\n--- PDF ---\\n' + email.pdf_text : '') },\n  x, flags: [], holds: [], notes: [],\n  lookup: name => $(CFG.nodes.lookup[name]).first().json.data || [],\n  io: name => $(CFG.nodes.io[name]).first().json,\n};\nfor (const c of CFG.checks) CHECKS[c.use](ctx, c);\nctx.hold = ctx.holds.length > 0;\nctx.hold_reason = ctx.holds.join('; ');\nfor (const [k, v] of Object.entries(CFG.vars)) ctx[k] = mapValue(v, ctx);\n\nconst { lookup, io, ...keep } = ctx;\nconst texts = Object.fromEntries(Object.entries(CFG.texts).map(([k, t]) => [k, interpolate(t, ctx)]));\nreturn [{ json: { doc: mapValue(CFG.map, ctx), dedupe: CFG.dedupe && mapValue(CFG.dedupe, ctx), texts, ctx: keep } }];"
+      },
+      "onError": "continueRegularOutput",
+      "id": "e4c951e9-0000-4000-8000-000000000038"
+    },
+    {
+      "name": "Invoice · create Purchase Invoice",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5260,
+        -520
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://erpnext-frontend-1:8080/api/resource/Purchase%20Invoice",
+        "options": {
+          "timeout": 20000
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "erpNextApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Invoice · prepare').first().json.doc) }}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "erpNextApi": {
+          "id": "erpnextLocal0001",
+          "name": "ERPNext local"
+        }
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000039"
+    },
+    {
+      "name": "Invoice · hold?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5480,
+        -520
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $('Invoice · prepare').first().json.ctx.hold && !!$json.data?.name }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000040"
+    },
+    {
+      "name": "Invoice · tag HOLD",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5700,
+        -620
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://erpnext-frontend-1:8080/api/method/frappe.desk.doctype.tag.tag.add_tag",
+        "options": {
+          "timeout": 20000
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "erpNextApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ tag: \"HOLD\", dt: \"Purchase Invoice\", dn: $json.data.name }) }}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "erpNextApi": {
+          "id": "erpnextLocal0001",
+          "name": "ERPNext local"
+        }
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000041"
+    },
+    {
+      "name": "Invoice · comment hold reason",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5920,
+        -620
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://erpnext-frontend-1:8080/api/resource/Comment",
+        "options": {
+          "timeout": 20000
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "erpNextApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ comment_type: 'Comment', reference_doctype: \"Purchase Invoice\", reference_name: $('Invoice · create Purchase Invoice').first().json.data.name, content: $('Invoice · prepare').first().json.texts.hold_comment }) }}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "erpNextApi": {
+          "id": "erpnextLocal0001",
+          "name": "ERPNext local"
+        }
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000042"
+    },
+    {
+      "name": "Invoice · result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6280,
+        -520
+      ],
+      "parameters": {
+        "jsCode": "const CFG = {\"doc_label\": \"Purchase Invoice\", \"id_path\": \"data.name\", \"nodes\": {\"prepare\": \"Invoice · prepare\", \"create\": \"Invoice · create Purchase Invoice\"}, \"act\": true, \"reply\": null};\n// Capsule \"map\" values -> document fields. Pure functions.\n//   \"$x.field\"            value from the context (x = LLM extraction, email, check results, vars)\n//   \"$.field\"             value from the current item inside \"each\"\n//   \"text {x.field}\"      template; missing values become empty\n//   {each, map}           list; {date, min, max, else} validated date; {or: [...]} first non-empty\n// Empty results (null, undefined, \"\") are left out of objects, so ERP defaults apply.\nconst DAY = 864e5;\nconst iso = d => d.toISOString().slice(0, 10);\nconst get = (obj, path) => String(path).split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);\nconst empty = v => v == null || v === '';\n\nfunction relDate(s) { // \"today\", \"+14d\", \"-1d\" or a literal date\n  if (s === 'today') return iso(new Date());\n  const m = /^([+-]\\d+)d$/.exec(s || '');\n  return m ? iso(new Date(Date.now() + Number(m[1]) * DAY)) : s;\n}\n\nfunction interpolate(t, ctx) {\n  return t.replace(/\\{([\\w.]+)\\}/g, (_, p) => (empty(get(ctx, p)) ? '' : String(get(ctx, p)))).replace(/ +([.,;:])/g, '$1').trim();\n}\n\nfunction mapValue(v, ctx, item) {\n  if (typeof v === 'string') {\n    if (v.startsWith('$.')) return get(item, v.slice(2));\n    if (v.startsWith('$')) return get(ctx, v.slice(1));\n    return v.includes('{') ? interpolate(v, item ? { ...ctx, ...item } : ctx) : v;\n  }\n  if (Array.isArray(v)) return v.map(x => mapValue(x, ctx, item));\n  if (!v || typeof v !== 'object') return v;\n  if ('each' in v) return (mapValue(v.each, ctx, item) || []).map(it => mapValue(v.map, ctx, it));\n  if ('or' in v) return v.or.map(x => mapValue(x, ctx, item)).find(x => !empty(x));\n  if ('date' in v) {\n    const d = v.date === 'today' ? relDate('today') : mapValue(v.date, ctx, item);\n    const ok = /^\\d{4}-\\d{2}-\\d{2}$/.test(d || '') && (!v.min || d >= relDate(v.min)) && (!v.max || d <= relDate(v.max));\n    return ok ? d : (v.else ? relDate(v.else) : null);\n  }\n  const out = {};\n  for (const [k, x] of Object.entries(v)) {\n    const r = mapValue(x, ctx, item);\n    if (!empty(r)) out[k] = r;\n  }\n  return out;\n}\n\n// Shared result shape for every type + reply drafts (a human sends them). Needs lib-map.js.\n\n// Target errors arrive as escaped JSON inside n8n's error: keep only the human sentence.\nfunction errText(x) {\n  const s = (typeof x === 'string' ? x : JSON.stringify(x || 'unknown error'))\n    .replace(/\\\\+n/g, ' ').replace(/\\\\/g, '').replace(/<[^>]*>/g, '');\n  const m = s.match(/(?:ValidationError|Exception|Error): ([^\"]+)/);\n  return (m ? m[1] : s).trim().slice(0, 400);\n}\n\n// templates: { lang: \"text with {doc} and {x.field}\" } from the capsule's replies file, or null.\nfunction reply(templates, lang, subject, ctx) {\n  if (!templates) return null;\n  const t = templates[lang] || templates.en || Object.values(templates)[0];\n  return { subject: /^(re|aw|odp):/i.test(subject || '') ? subject : `Re: ${subject || ''}`, body: interpolate(t, ctx) };\n}\n\nfunction result(f) {\n  const ctx = $('Received').first().json;\n  return [{ json: {\n    message_id: ctx.message_id, source: ctx.source, sender: ctx.sender, thread_id: ctx.thread_id || null,\n    status: f.status, erp_doc: f.erp_doc || null, note: f.note || null, nip: f.nip || null, iban: f.iban || null,\n    reply_subject: f.reply ? f.reply.subject : null, reply_body: f.reply ? f.reply.body : null,\n    reply_draft: false, duration_ms: Date.now() - ctx.t0,\n  } }];\n}\n\n// Stage \"act\" outcome -> one log row. Status: error > on_hold > draft_needs_check > draft_created; no act = review.\n// CFG: { act, doc_label, id_path, reply, nodes: { prepare, find, create } }\nconst cls = $('Log classification').first().json;\nif (!CFG.act) return result({ status: cls.status, note: `${cls.type || 'unclassified'} (confidence ${cls.confidence ?? '-'}): ${cls.reason}` });\n\nconst prep = $(CFG.nodes.prepare).first().json;\nif (prep.error) return result({ status: 'error', note: errText(prep.error) });\nconst ctx = prep.ctx;\nconst found = CFG.nodes.find ? ($(CFG.nodes.find).first().json.data || [])[0] : null;\nconst res = found ? null : $(CFG.nodes.create).first().json;\nconst id = found ? found.name : get(res, CFG.id_path);\nif (!id) return result({ status: 'error', note: errText(res.error || res), nip: ctx.nip, iban: ctx.iban });\n\nconst note = [ctx.hold && `HOLD: ${ctx.hold_reason}`, ...ctx.flags, found && 'already exists, not updated', ...ctx.notes]\n  .filter(Boolean).join('; ');\nreturn result({\n  status: ctx.hold ? 'on_hold' : ctx.flags.length ? 'draft_needs_check' : 'draft_created',\n  erp_doc: `${CFG.doc_label} ${id}`, note, nip: ctx.nip, iban: ctx.iban,\n  reply: reply(CFG.reply, cls.language, cls.subject, { ...ctx, doc: id }),\n});"
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000043"
+    },
+    {
+      "name": "Complaint · prepare",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3280,
+        -220
+      ],
+      "parameters": {
+        "jsCode": "const CFG = {\"checks\": [], \"vars\": {}, \"map\": {\"subject\": \"{email.subject}\", \"raised_by\": \"$email.sender\", \"priority\": \"Medium\", \"description\": \"{email.text}\"}, \"dedupe\": null, \"texts\": {}, \"nodes\": {\"lookup\": {}, \"io\": {}}};\n// Catalog / counterparty matching. Pure functions, prepended to Code nodes by core/pipeline.py.\nconst norm = s => String(s || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD')\n  .replace(/[\\u0300-\\u036f]/g, '').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, ' ').trim();\n\nfunction bigrams(s) {\n  const t = ` ${norm(s)} `, g = new Map();\n  for (let i = 0; i < t.length - 1; i++) g.set(t.slice(i, i + 2), (g.get(t.slice(i, i + 2)) || 0) + 1);\n  return g;\n}\n\n// Sørensen–Dice on character bigrams: 1 = same text, 0 = nothing in common.\nfunction dice(a, b) {\n  const A = bigrams(a), B = bigrams(b);\n  let inter = 0, n = 0;\n  for (const [k, v] of A) { inter += Math.min(v, B.get(k) || 0); n += v; }\n  for (const v of B.values()) n += v;\n  return n && norm(a) && norm(b) ? (2 * inter) / n : 0;\n}\n\nconst numbers = s => new Set(norm(s).match(/\\d+/g) || []);\n\n// \"8 kW\" must not match \"12 kW\": names that both carry numbers but share none are penalised.\nfunction numbersConflict(a, b) {\n  const A = numbers(a), B = numbers(b);\n  return A.size > 0 && B.size > 0 && ![...A].some(n => B.has(n));\n}\n\nfunction matchLine(line, catalog) {\n  const code = String(line.code || '').trim().toUpperCase();\n  const hay = ` ${code} ${String(line.name || '').toUpperCase()} `;\n  const byCode = catalog.find(c => c.item_code.toUpperCase() === code)\n    || catalog.find(c => new RegExp(`[^A-Z0-9-]${c.item_code.toUpperCase()}[^A-Z0-9-]`).test(hay));\n  if (byCode) return { item_code: byCode.item_code, score: 1, by: 'code' };\n  let best = { item_code: null, score: 0, by: 'name' };\n  for (const c of catalog) {\n    let s = Math.max(dice(line.name_pl, c.item_name), dice(line.name, c.item_name));\n    if (numbersConflict(`${line.name} ${line.name_pl}`, c.item_name)) s *= 0.7;\n    if (s > best.score) best = { item_code: c.item_code, score: s, by: 'name' };\n  }\n  return best;\n}\n\nconst normTax = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^PL(?=\\d)/, '');\n\nfunction matchParty(name, taxId, customers, min = 0.6) {\n  const t = normTax(taxId);\n  const byTax = t && customers.find(c => normTax(c.tax_id) === t);\n  if (byTax) return { name: byTax.name, score: 1, by: 'tax_id' };\n  let best = { name: null, score: 0, by: 'name' };\n  for (const c of customers) {\n    let s = dice(name, c.customer_name);\n    // \"Acme\" written in the email vs \"Acme Sp. j.\" in the target system: whole-word prefix/containment counts as a match.\n    const a = norm(name), b = norm(c.customer_name);\n    if (a.length >= 4 && ` ${b} `.includes(` ${a} `)) s = Math.max(s, 0.9);\n    if (s > best.score) best = { name: c.name, score: s, by: 'name' };\n  }\n  return best.score >= min ? best : { name: null, score: best.score, by: 'none' };\n}\n\n// Polish NIP and bank account (NRB) checksums. Pure functions.\nfunction nipValid(nip) {\n  const d = String(nip || '').replace(/\\D/g, '');\n  if (d.length !== 10) return false;\n  const w = [6, 5, 7, 2, 3, 4, 5, 6, 7];\n  const c = w.reduce((s, x, i) => s + x * Number(d[i]), 0) % 11;\n  return c !== 10 && c === Number(d[9]);\n}\n\n// NRB = 26 digits of a Polish IBAN without \"PL\"; valid when IBAN mod 97 == 1.\nfunction nrbValid(nrb) {\n  const d = String(nrb || '').replace(/\\s/g, '').toUpperCase().replace(/^PL/, '');\n  if (!/^\\d{26}$/.test(d)) return false;\n  const s = d.slice(2) + '2521' + d.slice(0, 2); // P=25, L=21\n  let r = 0;\n  for (const ch of s) r = (r * 10 + Number(ch)) % 97;\n  return r === 1;\n}\n\n// Capsule \"map\" values -> document fields. Pure functions.\n//   \"$x.field\"            value from the context (x = LLM extraction, email, check results, vars)\n//   \"$.field\"             value from the current item inside \"each\"\n//   \"text {x.field}\"      template; missing values become empty\n//   {each, map}           list; {date, min, max, else} validated date; {or: [...]} first non-empty\n// Empty results (null, undefined, \"\") are left out of objects, so ERP defaults apply.\nconst DAY = 864e5;\nconst iso = d => d.toISOString().slice(0, 10);\nconst get = (obj, path) => String(path).split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);\nconst empty = v => v == null || v === '';\n\nfunction relDate(s) { // \"today\", \"+14d\", \"-1d\" or a literal date\n  if (s === 'today') return iso(new Date());\n  const m = /^([+-]\\d+)d$/.exec(s || '');\n  return m ? iso(new Date(Date.now() + Number(m[1]) * DAY)) : s;\n}\n\nfunction interpolate(t, ctx) {\n  return t.replace(/\\{([\\w.]+)\\}/g, (_, p) => (empty(get(ctx, p)) ? '' : String(get(ctx, p)))).replace(/ +([.,;:])/g, '$1').trim();\n}\n\nfunction mapValue(v, ctx, item) {\n  if (typeof v === 'string') {\n    if (v.startsWith('$.')) return get(item, v.slice(2));\n    if (v.startsWith('$')) return get(ctx, v.slice(1));\n    return v.includes('{') ? interpolate(v, item ? { ...ctx, ...item } : ctx) : v;\n  }\n  if (Array.isArray(v)) return v.map(x => mapValue(x, ctx, item));\n  if (!v || typeof v !== 'object') return v;\n  if ('each' in v) return (mapValue(v.each, ctx, item) || []).map(it => mapValue(v.map, ctx, it));\n  if ('or' in v) return v.or.map(x => mapValue(x, ctx, item)).find(x => !empty(x));\n  if ('date' in v) {\n    const d = v.date === 'today' ? relDate('today') : mapValue(v.date, ctx, item);\n    const ok = /^\\d{4}-\\d{2}-\\d{2}$/.test(d || '') && (!v.min || d >= relDate(v.min)) && (!v.max || d <= relDate(v.max));\n    return ok ? d : (v.else ? relDate(v.else) : null);\n  }\n  const out = {};\n  for (const [k, x] of Object.entries(v)) {\n    const r = mapValue(x, ctx, item);\n    if (!empty(r)) out[k] = r;\n  }\n  return out;\n}\n\n// Checks a capsule lists under types.<TYPE>.checks, run in order on one email.\n// Each may set fields on ctx and add to ctx.flags (a human should look), ctx.holds (do not pay / act) or ctx.notes.\n// Needs lib-match.js, lib-checks.js and lib-map.js before it.\nconst digits = s => String(s || '').replace(/\\D/g, '');\nconst nrbOf = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^PL/, '');\n\nconst CHECKS = {\n  // Lines -> catalog: exact code first, then fuzzy name. Sets ctx.lines [{code, qty, rate, raw, score, note}].\n  catalog_match(ctx, c) {\n    const catalog = ctx.lookup(c.lookup).map(r => ({ item_code: r[c.code], item_name: r[c.name], rate: r[c.price] }));\n    const weak = c.weak ?? 0.6, none = c.none ?? 0.35;\n    ctx.lines = (get(ctx.x, c.lines) || []).map(l => {\n      const m = matchLine(l, catalog);\n      const raw = [l.code, l.name, l.unit && `(${l.qty} ${l.unit})`].filter(Boolean).join(' ');\n      const line = { qty: Number(l.qty) > 0 ? Number(l.qty) : 1, raw, score: m.score.toFixed(2) };\n      if (m.score < none) {\n        ctx.flags.push(`no catalog match for \"${raw}\"`);\n        return { ...line, code: c.placeholder, rate: 0, note: interpolate(c.none_note || '{raw}', line) };\n      }\n      if (m.score < weak) {\n        ctx.flags.push(`weak match ${line.score}: \"${raw}\" -> ${m.item_code}`);\n        line.note = interpolate(c.weak_note || '{raw}', line);\n      }\n      return { ...line, code: m.item_code, rate: catalog.find(r => r.item_code === m.item_code).rate || 0 };\n    });\n    if (!ctx.lines.length) throw new Error(`no ${c.lines} found in the email`);\n  },\n\n  // Counterparty -> existing record, by tax id, then by name unless by = \"tax_id\". Sets ctx[c.as].\n  party_match(ctx, c) {\n    const rows = ctx.lookup(c.lookup).map(r => ({ name: r.name, customer_name: r[c.label] || r.name, tax_id: r.tax_id }));\n    const name = c.by === 'tax_id' ? '' : get(ctx.x, c.name), tax = get(ctx.x, c.tax_id);\n    const m = matchParty(name, tax, rows);\n    ctx[c.as] = m.name || c.fallback;\n    if (!m.name) (c.on_miss === 'hold' ? ctx.holds : ctx.flags).push(`${c.as} not found: \"${name || tax || '?'}\"`);\n  },\n\n  // Polish NIP and bank account checksums. Sets ctx.nip, ctx.iban (NRB digits).\n  pl_nip_iban(ctx, c) {\n    ctx.nip = digits(get(ctx.x, c.tax_id || 'nip'));\n    ctx.iban = nrbOf(get(ctx.x, c.account || 'iban'));\n    if (!nipValid(ctx.nip)) ctx.holds.push(`NIP ${ctx.nip || '(missing)'} fails the checksum`);\n    if (!nrbValid(ctx.iban)) ctx.holds.push(`bank account ${ctx.iban || '(missing)'} fails the checksum`);\n  },\n\n  // Polish VAT white list (cached per NIP per day): the taxpayer is active and the account is registered.\n  pl_vat_white_list(ctx, c) {\n    const nip = digits(get(ctx.x, c.tax_id || 'nip')), nrb = nrbOf(get(ctx.x, c.account || 'iban'));\n    const wl = ctx.io('white_list').response;\n    const subject = wl && wl.result && wl.result.subject;\n    if (!wl || !wl.result) ctx.holds.push('VAT white list could not be checked (API error)');\n    else if (!subject) ctx.holds.push(`NIP ${nip} is not on the VAT white list`);\n    else {\n      if (subject.statusVat !== 'Czynny') ctx.holds.push(`VAT status is \"${subject.statusVat}\", not active`);\n      if (!(subject.accountNumbers || []).includes(nrb)) ctx.holds.push(`account ${nrb} is not on the white list for NIP ${nip}`);\n    }\n  },\n\n  // Same counterparty, different bank account than on its last accepted document: classic invoice fraud.\n  account_history(ctx, c) {\n    const prev = ctx.io('account_history').iban, nrb = nrbOf(get(ctx.x, c.account || 'iban'));\n    if (prev && prev !== nrb) ctx.holds.push(`account differs from earlier invoices of this supplier (was ${prev})`);\n  },\n};\n\n// Stage \"checks\" + the first half of \"act\": run the capsule's checks on one email, then map it onto the target document.\n// CFG (injected by core/pipeline.py): { checks, vars, map, dedupe, texts, nodes: { extract, lookup: {name: node}, io: {name: node} } }\n// texts: capsule templates an adapter needs as plain strings (e.g. the hold comment).\nconst email = $('Received').first().json;\nlet x = {};\nif (CFG.nodes.extract) {\n  const ie = $(CFG.nodes.extract).first().json;\n  if (!ie.output) throw new Error('extraction failed: ' + JSON.stringify(ie.error || ie).slice(0, 300));\n  x = ie.output;\n}\nconst ctx = {\n  email: { ...email, sender_name: String(email.sender || '').split('@')[0],\n           text: email.body + (email.pdf_text ? '\\n\\n--- PDF ---\\n' + email.pdf_text : '') },\n  x, flags: [], holds: [], notes: [],\n  lookup: name => $(CFG.nodes.lookup[name]).first().json.data || [],\n  io: name => $(CFG.nodes.io[name]).first().json,\n};\nfor (const c of CFG.checks) CHECKS[c.use](ctx, c);\nctx.hold = ctx.holds.length > 0;\nctx.hold_reason = ctx.holds.join('; ');\nfor (const [k, v] of Object.entries(CFG.vars)) ctx[k] = mapValue(v, ctx);\n\nconst { lookup, io, ...keep } = ctx;\nconst texts = Object.fromEntries(Object.entries(CFG.texts).map(([k, t]) => [k, interpolate(t, ctx)]));\nreturn [{ json: { doc: mapValue(CFG.map, ctx), dedupe: CFG.dedupe && mapValue(CFG.dedupe, ctx), texts, ctx: keep } }];"
+      },
+      "onError": "continueRegularOutput",
+      "id": "e4c951e9-0000-4000-8000-000000000044"
+    },
+    {
+      "name": "Complaint · create Issue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3500,
+        -220
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://erpnext-frontend-1:8080/api/resource/Issue",
+        "options": {
+          "timeout": 20000
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "erpNextApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Complaint · prepare').first().json.doc) }}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "erpNextApi": {
+          "id": "erpnextLocal0001",
+          "name": "ERPNext local"
+        }
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000045"
+    },
+    {
+      "name": "Complaint · result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6280,
+        -220
+      ],
+      "parameters": {
+        "jsCode": "const CFG = {\"doc_label\": \"Issue\", \"id_path\": \"data.name\", \"nodes\": {\"prepare\": \"Complaint · prepare\", \"create\": \"Complaint · create Issue\"}, \"act\": true, \"reply\": {\"pl\": \"Dzień dobry,\\n\\nprzyjęliśmy zgłoszenie reklamacyjne pod numerem {doc}. Serwis skontaktuje się w ciągu 24 godzin.\\n\\nPozdrawiamy\\nTermoHurt Sp. z o.o.\", \"de\": \"Guten Tag,\\n\\nwir haben Ihre Reklamation unter der Nummer {doc} erfasst. Unser Service meldet sich innerhalb von 24 Stunden.\\n\\nMit freundlichen Grüßen\\nTermoHurt Sp. z o.o.\", \"en\": \"Hello,\\n\\nwe have registered your complaint as {doc}. Our service team will contact you within 24 hours.\\n\\nBest regards,\\nTermoHurt Sp. z o.o.\"}};\n// Capsule \"map\" values -> document fields. Pure functions.\n//   \"$x.field\"            value from the context (x = LLM extraction, email, check results, vars)\n//   \"$.field\"             value from the current item inside \"each\"\n//   \"text {x.field}\"      template; missing values become empty\n//   {each, map}           list; {date, min, max, else} validated date; {or: [...]} first non-empty\n// Empty results (null, undefined, \"\") are left out of objects, so ERP defaults apply.\nconst DAY = 864e5;\nconst iso = d => d.toISOString().slice(0, 10);\nconst get = (obj, path) => String(path).split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);\nconst empty = v => v == null || v === '';\n\nfunction relDate(s) { // \"today\", \"+14d\", \"-1d\" or a literal date\n  if (s === 'today') return iso(new Date());\n  const m = /^([+-]\\d+)d$/.exec(s || '');\n  return m ? iso(new Date(Date.now() + Number(m[1]) * DAY)) : s;\n}\n\nfunction interpolate(t, ctx) {\n  return t.replace(/\\{([\\w.]+)\\}/g, (_, p) => (empty(get(ctx, p)) ? '' : String(get(ctx, p)))).replace(/ +([.,;:])/g, '$1').trim();\n}\n\nfunction mapValue(v, ctx, item) {\n  if (typeof v === 'string') {\n    if (v.startsWith('$.')) return get(item, v.slice(2));\n    if (v.startsWith('$')) return get(ctx, v.slice(1));\n    return v.includes('{') ? interpolate(v, item ? { ...ctx, ...item } : ctx) : v;\n  }\n  if (Array.isArray(v)) return v.map(x => mapValue(x, ctx, item));\n  if (!v || typeof v !== 'object') return v;\n  if ('each' in v) return (mapValue(v.each, ctx, item) || []).map(it => mapValue(v.map, ctx, it));\n  if ('or' in v) return v.or.map(x => mapValue(x, ctx, item)).find(x => !empty(x));\n  if ('date' in v) {\n    const d = v.date === 'today' ? relDate('today') : mapValue(v.date, ctx, item);\n    const ok = /^\\d{4}-\\d{2}-\\d{2}$/.test(d || '') && (!v.min || d >= relDate(v.min)) && (!v.max || d <= relDate(v.max));\n    return ok ? d : (v.else ? relDate(v.else) : null);\n  }\n  const out = {};\n  for (const [k, x] of Object.entries(v)) {\n    const r = mapValue(x, ctx, item);\n    if (!empty(r)) out[k] = r;\n  }\n  return out;\n}\n\n// Shared result shape for every type + reply drafts (a human sends them). Needs lib-map.js.\n\n// Target errors arrive as escaped JSON inside n8n's error: keep only the human sentence.\nfunction errText(x) {\n  const s = (typeof x === 'string' ? x : JSON.stringify(x || 'unknown error'))\n    .replace(/\\\\+n/g, ' ').replace(/\\\\/g, '').replace(/<[^>]*>/g, '');\n  const m = s.match(/(?:ValidationError|Exception|Error): ([^\"]+)/);\n  return (m ? m[1] : s).trim().slice(0, 400);\n}\n\n// templates: { lang: \"text with {doc} and {x.field}\" } from the capsule's replies file, or null.\nfunction reply(templates, lang, subject, ctx) {\n  if (!templates) return null;\n  const t = templates[lang] || templates.en || Object.values(templates)[0];\n  return { subject: /^(re|aw|odp):/i.test(subject || '') ? subject : `Re: ${subject || ''}`, body: interpolate(t, ctx) };\n}\n\nfunction result(f) {\n  const ctx = $('Received').first().json;\n  return [{ json: {\n    message_id: ctx.message_id, source: ctx.source, sender: ctx.sender, thread_id: ctx.thread_id || null,\n    status: f.status, erp_doc: f.erp_doc || null, note: f.note || null, nip: f.nip || null, iban: f.iban || null,\n    reply_subject: f.reply ? f.reply.subject : null, reply_body: f.reply ? f.reply.body : null,\n    reply_draft: false, duration_ms: Date.now() - ctx.t0,\n  } }];\n}\n\n// Stage \"act\" outcome -> one log row. Status: error > on_hold > draft_needs_check > draft_created; no act = review.\n// CFG: { act, doc_label, id_path, reply, nodes: { prepare, find, create } }\nconst cls = $('Log classification').first().json;\nif (!CFG.act) return result({ status: cls.status, note: `${cls.type || 'unclassified'} (confidence ${cls.confidence ?? '-'}): ${cls.reason}` });\n\nconst prep = $(CFG.nodes.prepare).first().json;\nif (prep.error) return result({ status: 'error', note: errText(prep.error) });\nconst ctx = prep.ctx;\nconst found = CFG.nodes.find ? ($(CFG.nodes.find).first().json.data || [])[0] : null;\nconst res = found ? null : $(CFG.nodes.create).first().json;\nconst id = found ? found.name : get(res, CFG.id_path);\nif (!id) return result({ status: 'error', note: errText(res.error || res), nip: ctx.nip, iban: ctx.iban });\n\nconst note = [ctx.hold && `HOLD: ${ctx.hold_reason}`, ...ctx.flags, found && 'already exists, not updated', ...ctx.notes]\n  .filter(Boolean).join('; ');\nreturn result({\n  status: ctx.hold ? 'on_hold' : ctx.flags.length ? 'draft_needs_check' : 'draft_created',\n  erp_doc: `${CFG.doc_label} ${id}`, note, nip: ctx.nip, iban: ctx.iban,\n  reply: reply(CFG.reply, cls.language, cls.subject, { ...ctx, doc: id }),\n});"
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000046"
+    },
+    {
+      "name": "Review · result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6280,
+        80
+      ],
+      "parameters": {
+        "jsCode": "const CFG = {\"act\": false};\n// Capsule \"map\" values -> document fields. Pure functions.\n//   \"$x.field\"            value from the context (x = LLM extraction, email, check results, vars)\n//   \"$.field\"             value from the current item inside \"each\"\n//   \"text {x.field}\"      template; missing values become empty\n//   {each, map}           list; {date, min, max, else} validated date; {or: [...]} first non-empty\n// Empty results (null, undefined, \"\") are left out of objects, so ERP defaults apply.\nconst DAY = 864e5;\nconst iso = d => d.toISOString().slice(0, 10);\nconst get = (obj, path) => String(path).split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);\nconst empty = v => v == null || v === '';\n\nfunction relDate(s) { // \"today\", \"+14d\", \"-1d\" or a literal date\n  if (s === 'today') return iso(new Date());\n  const m = /^([+-]\\d+)d$/.exec(s || '');\n  return m ? iso(new Date(Date.now() + Number(m[1]) * DAY)) : s;\n}\n\nfunction interpolate(t, ctx) {\n  return t.replace(/\\{([\\w.]+)\\}/g, (_, p) => (empty(get(ctx, p)) ? '' : String(get(ctx, p)))).replace(/ +([.,;:])/g, '$1').trim();\n}\n\nfunction mapValue(v, ctx, item) {\n  if (typeof v === 'string') {\n    if (v.startsWith('$.')) return get(item, v.slice(2));\n    if (v.startsWith('$')) return get(ctx, v.slice(1));\n    return v.includes('{') ? interpolate(v, item ? { ...ctx, ...item } : ctx) : v;\n  }\n  if (Array.isArray(v)) return v.map(x => mapValue(x, ctx, item));\n  if (!v || typeof v !== 'object') return v;\n  if ('each' in v) return (mapValue(v.each, ctx, item) || []).map(it => mapValue(v.map, ctx, it));\n  if ('or' in v) return v.or.map(x => mapValue(x, ctx, item)).find(x => !empty(x));\n  if ('date' in v) {\n    const d = v.date === 'today' ? relDate('today') : mapValue(v.date, ctx, item);\n    const ok = /^\\d{4}-\\d{2}-\\d{2}$/.test(d || '') && (!v.min || d >= relDate(v.min)) && (!v.max || d <= relDate(v.max));\n    return ok ? d : (v.else ? relDate(v.else) : null);\n  }\n  const out = {};\n  for (const [k, x] of Object.entries(v)) {\n    const r = mapValue(x, ctx, item);\n    if (!empty(r)) out[k] = r;\n  }\n  return out;\n}\n\n// Shared result shape for every type + reply drafts (a human sends them). Needs lib-map.js.\n\n// Target errors arrive as escaped JSON inside n8n's error: keep only the human sentence.\nfunction errText(x) {\n  const s = (typeof x === 'string' ? x : JSON.stringify(x || 'unknown error'))\n    .replace(/\\\\+n/g, ' ').replace(/\\\\/g, '').replace(/<[^>]*>/g, '');\n  const m = s.match(/(?:ValidationError|Exception|Error): ([^\"]+)/);\n  return (m ? m[1] : s).trim().slice(0, 400);\n}\n\n// templates: { lang: \"text with {doc} and {x.field}\" } from the capsule's replies file, or null.\nfunction reply(templates, lang, subject, ctx) {\n  if (!templates) return null;\n  const t = templates[lang] || templates.en || Object.values(templates)[0];\n  return { subject: /^(re|aw|odp):/i.test(subject || '') ? subject : `Re: ${subject || ''}`, body: interpolate(t, ctx) };\n}\n\nfunction result(f) {\n  const ctx = $('Received').first().json;\n  return [{ json: {\n    message_id: ctx.message_id, source: ctx.source, sender: ctx.sender, thread_id: ctx.thread_id || null,\n    status: f.status, erp_doc: f.erp_doc || null, note: f.note || null, nip: f.nip || null, iban: f.iban || null,\n    reply_subject: f.reply ? f.reply.subject : null, reply_body: f.reply ? f.reply.body : null,\n    reply_draft: false, duration_ms: Date.now() - ctx.t0,\n  } }];\n}\n\n// Stage \"act\" outcome -> one log row. Status: error > on_hold > draft_needs_check > draft_created; no act = review.\n// CFG: { act, doc_label, id_path, reply, nodes: { prepare, find, create } }\nconst cls = $('Log classification').first().json;\nif (!CFG.act) return result({ status: cls.status, note: `${cls.type || 'unclassified'} (confidence ${cls.confidence ?? '-'}): ${cls.reason}` });\n\nconst prep = $(CFG.nodes.prepare).first().json;\nif (prep.error) return result({ status: 'error', note: errText(prep.error) });\nconst ctx = prep.ctx;\nconst found = CFG.nodes.find ? ($(CFG.nodes.find).first().json.data || [])[0] : null;\nconst res = found ? null : $(CFG.nodes.create).first().json;\nconst id = found ? found.name : get(res, CFG.id_path);\nif (!id) return result({ status: 'error', note: errText(res.error || res), nip: ctx.nip, iban: ctx.iban });\n\nconst note = [ctx.hold && `HOLD: ${ctx.hold_reason}`, ...ctx.flags, found && 'already exists, not updated', ...ctx.notes]\n  .filter(Boolean).join('; ');\nreturn result({\n  status: ctx.hold ? 'on_hold' : ctx.flags.length ? 'draft_needs_check' : 'draft_created',\n  erp_doc: `${CFG.doc_label} ${id}`, note, nip: ctx.nip, iban: ctx.iban,\n  reply: reply(CFG.reply, cls.language, cls.subject, { ...ctx, doc: id }),\n});"
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000047"
+    },
+    {
+      "name": "Needs a human?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        6680,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.source === 'gmail' && $json.status !== 'draft_created' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000048"
+    },
+    {
+      "name": "List labels",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        6900,
+        -80
+      ],
+      "parameters": {
+        "resource": "label",
+        "operation": "getAll",
+        "returnAll": true
+      },
+      "onError": "continueRegularOutput",
+      "id": "e4c951e9-0000-4000-8000-000000000049"
+    },
+    {
+      "name": "Find review label",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7120,
+        -80
+      ],
+      "parameters": {
+        "jsCode": "const CFG = {\"label\": \"Do sprawdzenia\"};\nconst l = $input.all().map(i => i.json).find(l => l.name === CFG.label);\nreturn [{ json: { id: l ? l.id : null } }];"
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000050"
+    },
+    {
+      "name": "Label missing?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        7340,
+        -80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ !$json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000051"
+    },
+    {
+      "name": "Create label",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        7560,
+        -180
+      ],
+      "parameters": {
+        "resource": "label",
+        "operation": "create",
+        "name": "Do sprawdzenia",
+        "options": {}
+      },
+      "onError": "continueRegularOutput",
+      "id": "e4c951e9-0000-4000-8000-000000000052"
+    },
+    {
+      "name": "Label for review",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        7780,
+        -80
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "addLabels",
+        "messageId": "={{ $('Needs a human?').first().json.message_id }}",
+        "labelIds": "={{ [$json.id] }}"
+      },
+      "onError": "continueRegularOutput",
+      "id": "e4c951e9-0000-4000-8000-000000000053"
+    },
+    {
+      "name": "Keep result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8000,
+        -80
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: $('Needs a human?').first().json }];"
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000054"
+    },
+    {
+      "name": "Need reply draft?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        8220,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.source === 'gmail' && !!$json.reply_body }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000055"
+    },
+    {
+      "name": "Create reply draft",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        8440,
+        -20
+      ],
+      "parameters": {
+        "resource": "draft",
+        "operation": "create",
+        "subject": "={{ $json.reply_subject }}",
+        "emailType": "text",
+        "message": "={{ $json.reply_body }}",
+        "options": {
+          "threadId": "={{ $json.thread_id }}",
+          "sendTo": "={{ $json.sender }}"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "id": "e4c951e9-0000-4000-8000-000000000056"
+    },
+    {
+      "name": "Mark draft",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8660,
+        -20
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: { ...$('Need reply draft?').first().json, reply_draft: !!$input.first().json.id } }];"
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000057"
+    },
+    {
+      "name": "Log result",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        8880,
+        80
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "update email_log set status = $2, erp_doc = $3, note = $4, nip = $5, iban = $6, reply_draft = $7, duration_ms = $8 where message_id = $1",
+        "options": {
+          "queryReplacement": "={{ [$json.message_id, $json.status, $json.erp_doc, $json.note, $json.nip, $json.iban, $json.reply_draft, $json.duration_ms] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "pgLogLocal000001",
+          "name": "Postgres log"
+        }
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000058"
+    },
+    {
+      "name": "Complaint SLA · every hour",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        1400,
+        700
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000059"
+    },
+    {
+      "name": "Test: run Complaint SLA now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        1400,
+        860
+      ],
+      "parameters": {},
+      "id": "e4c951e9-0000-4000-8000-000000000060"
+    },
+    {
+      "name": "Complaint SLA · find overdue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1620,
+        700
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'http://erpnext-frontend-1:8080/api/resource/Issue?limit_page_length=0&fields=' + encodeURIComponent('[\"name\"]') + '&filters=' + encodeURIComponent(JSON.stringify([[\"status\", \"=\", \"Open\"], [\"priority\", \"!=\", \"High\"]].concat([['creation', '<', $now.minus({ hours: 24 }).toFormat('yyyy-MM-dd HH:mm:ss')]]))) }}",
+        "options": {
+          "timeout": 20000
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "erpNextApi"
+      },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "erpNextApi": {
+          "id": "erpnextLocal0001",
+          "name": "ERPNext local"
+        }
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000061"
+    },
+    {
+      "name": "Complaint SLA · each",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1840,
+        700
+      ],
+      "parameters": {
+        "jsCode": "return ($input.first().json.data || []).map(d => ({ json: d }));"
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000062"
+    },
+    {
+      "name": "Complaint SLA · update",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2060,
+        700
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ 'http://erpnext-frontend-1:8080/api/resource/Issue/' + encodeURIComponent($json.name) }}",
+        "options": {
+          "timeout": 20000
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "erpNextApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"priority\": \"High\"}"
+      },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "erpNextApi": {
+          "id": "erpnextLocal0001",
+          "name": "ERPNext local"
+        }
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000063"
+    },
+    {
+      "name": "Complaint SLA · comment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2280,
+        700
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://erpnext-frontend-1:8080/api/resource/Comment",
+        "options": {
+          "timeout": 20000
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "erpNextApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ comment_type: 'Comment', reference_doctype: \"Issue\", reference_name: $('Complaint SLA · each').item.json.name, content: \"Eskalacja: zg\\u0142oszenie otwarte d\\u0142u\\u017cej ni\\u017c 24 h, priorytet podniesiony na High.\" }) }}"
+      },
+      "credentials": {
+        "erpNextApi": {
+          "id": "erpnextLocal0001",
+          "name": "ERPNext local"
+        }
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000064"
+    },
+    {
+      "name": "Test: put test emails into Gmail inbox",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        560
+      ],
+      "parameters": {},
+      "id": "e4c951e9-0000-4000-8000-000000000065"
+    },
+    {
+      "name": "Test emails with PDFs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        560
+      ],
+      "parameters": {
+        "jsCode": "return [{\"message_id\": \"pdf-brandt\", \"sender\": \"einkauf@waermetechnik-brandt.example\", \"subject\": \"Bestellung BW-7790\", \"body\": \"Anbei unsere Bestellung. Bitte um Auftragsbestätigung.\", \"pdf_b64\": \"JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUgODQyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCA3OTQgPj4Kc3RyZWFtCkJUIC9GMSAxMSBUZiAxNCBUTCA1NiA3OTAgVGQgKFfkcm1ldGVjaG5payBCcmFuZHQgR21iSCkgVGogVCogKEluZHVzdHJpZXN0cmHfZSAxNCwgMDMwNDYgQ290dGJ1cywgVVN0LUlkTnIuIERFMzE4Mjc0NjUxKSBUaiBUKiAoKSBUaiBUKiAoQW46IFRlcm1vSHVydCBTcC4geiBvLm8uKSBUaiBUKiAoKSBUaiBUKiAoQkVTVEVMTFVORyBOci4gQlctNzc5MCAgICAgICAgICBEYXR1bTogMDUuMTIuMjAyNikgVGogVCogKCkgVGogVCogKFBvcyAgQXJ0aWtlbCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBNZW5nZSkgVGogVCogKDEgICAgTHVmdC1XYXNzZXItV+RybWVwdW1wZSAxMiBrVyBTcGxpdCBcKFRILUhQLTEyU1wpICAyIFN0aykgVGogVCogKDIgICAgVW135Gx6cHVtcGUgMjUtNjAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgNCBTdGspIFRqIFQqICgzICAgIFdhbmRrb25zb2xlIGb8ciBBdd9lbmVpbmhlaXQgICAgICAgICAgICAgICAgICAgIDIgU3RrKSBUaiBUKiAoNCAgICBQcm9weWxlbmdseWtvbCAyMCBsICAgICAgICAgICAgICAgICAgICAgICAgICAgICAzIEthbmlzdGVyKSBUaiBUKiAoKSBUaiBUKiAoR2V3/G5zY2h0ZXIgTGllZmVydGVybWluOiBLVyA1MSAvIDIwMjYpIFRqIFQqIChMaWVmZXJhZHJlc3NlOiBJbmR1c3RyaWVzdHJh32UgMTQsIDAzMDQ2IENvdHRidXMpIFRqIFQqICgpIFRqIFQqIChCaXR0ZSBzZW5kZW4gU2llIHVucyBlaW5lIEF1ZnRyYWdzYmVzdOR0aWd1bmcuKSBUaiBUKiAoSmFuYSBCcmFuZHQsIEVpbmthdWYpIFRqIFQqIEVUCmVuZHN0cmVhbQplbmRvYmoKNSAwIG9iago8PCAvVHlwZSAvRm9udCAvU3VidHlwZSAvVHlwZTEgL0Jhc2VGb250IC9IZWx2ZXRpY2EgL0VuY29kaW5nIC9XaW5BbnNpRW5jb2RpbmcgPj4KZW5kb2JqCnhyZWYKMCA2CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDU4IDAwMDAwIG4gCjAwMDAwMDAxMTUgMDAwMDAgbiAKMDAwMDAwMDI0MSAwMDAwMCBuIAowMDAwMDAxMDg2IDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgNiAvUm9vdCAxIDAgUiA+PgpzdGFydHhyZWYKMTE4MwolJUVPRgo=\", \"pdf_name\": \"pdf-brandt.pdf\"}, {\"message_id\": \"test-01\", \"sender\": \"zamowienia@instal-bud.example\", \"subject\": \"Zamówienie 2026/12/041\", \"body\": \"Dzień dobry,\\nproszę o realizację zamówienia:\\n- TH-HP-08M pompa ciepła 8 kW monoblok – 2 szt.\\n- TH-AC-BUF-100 bufor 100 l – 2 szt.\\n- podkładki antywibracyjne – 2 kpl.\\nDostawa do 15.12 na budowę w Swarzędzu.\\nPozdrawiam\\nMarek Kowalczyk, Instal-Bud\"}, {\"message_id\": \"test-02\", \"sender\": \"einkauf@waermetechnik-brandt.example\", \"subject\": \"Bestellung BW-7781\", \"body\": \"Sehr geehrte Damen und Herren,\\nanbei unsere Bestellung als PDF. Bitte um Auftragsbestätigung.\\nMit freundlichen Grüßen\\nJana Brandt\", \"pdf_b64\": \"JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUgODQyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCAzNjcgPj4Kc3RyZWFtCkJUIC9GMSAxMSBUZiAxNCBUTCA1NiA3OTAgVGQgKFfkcm1ldGVjaG5payBCcmFuZHQgR21iSCkgVGogVCogKEJFU1RFTExVTkcgTnIuIEJXLTc3ODEgIERhdHVtOiAwMy4xMi4yMDI2KSBUaiBUKiAoUG9zIDEgIEx1ZnQtV2Fzc2VyLVfkcm1lcHVtcGUgMTIga1cgU3BsaXQgIE1lbmdlIDMgU3RrKSBUaiBUKiAoUG9zIDIgIFVtd+RsenB1bXBlIDI1LTYwICBNZW5nZSA2IFN0aykgVGogVCogKFBvcyAzICBQcm9weWxlbmdseWtvbCAyMCBsICBNZW5nZSA0IEthbmlzdGVyKSBUaiBUKiAoR2V3/G5zY2h0ZXIgTGllZmVydGVybWluOiBLVyA1MSkgVGogVCogKExpZWZlcmFkcmVzc2U6IEluZHVzdHJpZXN0cmHfZSAxNCwgQ290dGJ1cykgVGogVCogRVQKZW5kc3RyZWFtCmVuZG9iago1IDAgb2JqCjw8IC9UeXBlIC9Gb250IC9TdWJ0eXBlIC9UeXBlMSAvQmFzZUZvbnQgL0hlbHZldGljYSAvRW5jb2RpbmcgL1dpbkFuc2lFbmNvZGluZyA+PgplbmRvYmoKeHJlZgowIDYKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDA5IDAwMDAwIG4gCjAwMDAwMDAwNTggMDAwMDAgbiAKMDAwMDAwMDExNSAwMDAwMCBuIAowMDAwMDAwMjQxIDAwMDAwIG4gCjAwMDAwMDA2NTkgMDAwMDAgbiAKdHJhaWxlcgo8PCAvU2l6ZSA2IC9Sb290IDEgMCBSID4+CnN0YXJ0eHJlZgo3NTYKJSVFT0YK\", \"pdf_name\": \"test-02.pdf\"}, {\"message_id\": \"test-03\", \"sender\": \"purchasing@northfield-heating.example\", \"subject\": \"Price and lead time for 16 kW split units\", \"body\": \"Hello,\\nwe are planning a project with about 20 houses in spring. Could you send us your price for the 16 kW three-phase split heat pump for 20 units, and the current lead time? Do you also offer WiFi modules for remote monitoring?\\nBest regards,\\nTom Harlow\"}, {\"message_id\": \"test-04\", \"sender\": \"hydroterm@poczta.example\", \"subject\": \"pytanie o gruntową 12 kW\", \"body\": \"Witam, czy macie na stanie gruntową pompę 12 kW i jaka jest cena dla instalatora? Klient się jeszcze zastanawia, więc na razie tylko pytam. Wiśniewski\"}, {\"message_id\": \"test-05\", \"sender\": \"faktury@komponenty-mazur.example\", \"subject\": \"Faktura FV/2026/11/0387\", \"body\": \"W załączeniu faktura za dostawę sprężarek. Termin płatności 14 dni.\\nKomponenty Chłodnicze Mazur Sp. z o.o.\", \"pdf_b64\": \"JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUgODQyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCA0MTcgPj4Kc3RyZWFtCkJUIC9GMSAxMSBUZiAxNCBUTCA1NiA3OTAgVGQgKEZBS1RVUkEgVkFUIEZWLzIwMjYvMTEvMDM4NykgVGogVCogKERhdGEgd3lzdGF3aWVuaWE6IDI4LjExLjIwMjYgIFRlcm1pbiBwbGF0bm9zY2k6IDEyLjEyLjIwMjYpIFRqIFQqIChTcHJ6ZWRhd2NhOiBLb21wb25lbnR5IENobG9kbmljemUgTWF6dXIgU3AuIHogby5vLiwgTklQIDQyMzE5NDg3NTgpIFRqIFQqIChOYWJ5d2NhOiBUZXJtb0h1cnQgU3AuIHogby5vLikgVGogVCogKFNwcmV6YXJrYSByb3RhY3lqbmEgOCBrVyAgMTAgc3p0LiAgbmV0dG8gMjQgMDAwLDAwIFBMTikgVGogVCogKFZBVCAyMyU6IDUgNTIwLDAwIFBMTiAgIEJydXR0bzogMjkgNTIwLDAwIFBMTikgVGogVCogKFJhY2h1bmVrOiBQTDY1IDkyNDQgMDI2OCA1OTk1IDI4OTAgNzg2NiA2NjE3KSBUaiBUKiBFVAplbmRzdHJlYW0KZW5kb2JqCjUgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhIC9FbmNvZGluZyAvV2luQW5zaUVuY29kaW5nID4+CmVuZG9iagp4cmVmCjAgNgowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAowMDAwMDAwMTE1IDAwMDAwIG4gCjAwMDAwMDAyNDEgMDAwMDAgbiAKMDAwMDAwMDcwOSAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDYgL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjgwNgolJUVPRgo=\", \"pdf_name\": \"test-05.pdf\"}, {\"message_id\": \"test-06\", \"sender\": \"rozliczenia@transport-lewandowski.example\", \"subject\": \"Faktura za transport – listopad\", \"body\": \"Dzień dobry, przesyłam fakturę za usługi transportowe w listopadzie. Proszę o terminową płatność.\", \"pdf_b64\": \"JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUgODQyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCAyNzcgPj4Kc3RyZWFtCkJUIC9GMSAxMSBUZiAxNCBUTCA1NiA3OTAgVGQgKFRyYW5zcG9ydC1Fa3NwcmVzIExld2FuZG93c2tpIE5JUCA4NDkxMTg2MjUzKSBUaiBUKiAoRmFrdHVyYSBuciAxMS8yMDI2L1RSKSBUaiBUKiAoVXNsdWdpIHRyYW5zcG9ydG93ZSAxMS4yMDI2OiAxOCBrdXJz83cpIFRqIFQqIChOZXR0byA3IDIwMCwwMCBQTE4sIFZBVCAxIDY1NiwwMCBQTE4sIEJydXR0byA4IDg1NiwwMCBQTE4pIFRqIFQqIChLb250bzogUEw0MyA2MDMxIDM3MjEgNTkwMSAwOTI4IDE1OTAgMTM5NikgVGogVCogRVQKZW5kc3RyZWFtCmVuZG9iago1IDAgb2JqCjw8IC9UeXBlIC9Gb250IC9TdWJ0eXBlIC9UeXBlMSAvQmFzZUZvbnQgL0hlbHZldGljYSAvRW5jb2RpbmcgL1dpbkFuc2lFbmNvZGluZyA+PgplbmRvYmoKeHJlZgowIDYKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDA5IDAwMDAwIG4gCjAwMDAwMDAwNTggMDAwMDAgbiAKMDAwMDAwMDExNSAwMDAwMCBuIAowMDAwMDAwMjQxIDAwMDAwIG4gCjAwMDAwMDA1NjkgMDAwMDAgbiAKdHJhaWxlcgo8PCAvU2l6ZSA2IC9Sb290IDEgMCBSID4+CnN0YXJ0eHJlZgo2NjYKJSVFT0YK\", \"pdf_name\": \"test-06.pdf\"}, {\"message_id\": \"test-07\", \"sender\": \"biuro@ekocieplo.example\", \"subject\": \"Reklamacja – pompa 10 kW błąd E7\", \"body\": \"Dzień dobry,\\npompa TH-HP-10M zamontowana 3 tygodnie temu u klienta w Lesznie pokazuje błąd E7 i wyłącza się w nocy. Klient nie ma ogrzewania. Prosimy o pilny kontakt serwisu i wymianę modułu na gwarancji.\\nEkoCiepło Serwis\"}, {\"message_id\": \"test-08\", \"sender\": \"bestellung@heizung-krueger.example\", \"subject\": \"Reklamation Lieferung 2026-11-20\", \"body\": \"Guten Tag,\\nin der Lieferung vom 20.11. war ein Plattenwärmetauscher beschädigt (Gehäuse eingedrückt) und statt 4 Wandkonsolen kamen nur 2. Bitte um Ersatz und Gutschrift.\\nKrüger\"}, {\"message_id\": \"test-09\", \"sender\": \"newsletter@hvac-news.example\", \"subject\": \"Top 10 heat pump trends for 2027\", \"body\": \"Read our December newsletter: market outlook, new F-gas rules, and the best trade fairs to visit next year. Unsubscribe here.\"}, {\"message_id\": \"test-10\", \"sender\": \"termodom@firma.example\", \"subject\": \"Automatyczna odpowiedź: Zamówienie\", \"body\": \"Dziękuję za wiadomość. Jestem na urlopie do 2 stycznia, w pilnych sprawach proszę dzwonić do biura.\"}, {\"message_id\": \"test-11\", \"sender\": \"faktury@komponenty-mazur.example\", \"subject\": \"Faktura FV/2026/12/0412 – ZMIANA NUMERU KONTA\", \"body\": \"Dzień dobry,\\ninformujemy, że zmieniliśmy bank. Prosimy o płatność na nowy rachunek podany na fakturze.\\nKomponenty Chłodnicze Mazur Sp. z o.o.\", \"pdf_b64\": \"JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUgODQyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCA0MjUgPj4Kc3RyZWFtCkJUIC9GMSAxMSBUZiAxNCBUTCA1NiA3OTAgVGQgKEZBS1RVUkEgVkFUIEZWLzIwMjYvMTIvMDQxMikgVGogVCogKERhdGEgd3lzdGF3aWVuaWE6IDA0LjEyLjIwMjYgIFRlcm1pbiBwbGF0bm9zY2k6IDE4LjEyLjIwMjYpIFRqIFQqIChTcHJ6ZWRhd2NhOiBLb21wb25lbnR5IENobG9kbmljemUgTWF6dXIgU3AuIHogby5vLiwgTklQIDQyMzE5NDg3NTgpIFRqIFQqIChOYWJ5d2NhOiBUZXJtb0h1cnQgU3AuIHogby5vLikgVGogVCogKFphd/NyIHJvenByZXpueSBlbGVrdHJvbmljem55IEVFViAgMjAgc3p0LiAgbmV0dG8gOSA0MDAsMDAgUExOKSBUaiBUKiAoVkFUIDIzJTogMiAxNjIsMDAgUExOICAgQnJ1dHRvOiAxMSA1NjIsMDAgUExOKSBUaiBUKiAoUmFjaHVuZWs6IFBMNDggOTA3NSAxMTYzIDcyNjUgMTY3NiAxMjIyIDAyOTcpIFRqIFQqIEVUCmVuZHN0cmVhbQplbmRvYmoKNSAwIG9iago8PCAvVHlwZSAvRm9udCAvU3VidHlwZSAvVHlwZTEgL0Jhc2VGb250IC9IZWx2ZXRpY2EgL0VuY29kaW5nIC9XaW5BbnNpRW5jb2RpbmcgPj4KZW5kb2JqCnhyZWYKMCA2CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDU4IDAwMDAwIG4gCjAwMDAwMDAxMTUgMDAwMDAgbiAKMDAwMDAwMDI0MSAwMDAwMCBuIAowMDAwMDAwNzE3IDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgNiAvUm9vdCAxIDAgUiA+PgpzdGFydHhyZWYKODE0CiUlRU9GCg==\", \"pdf_name\": \"test-11.pdf\"}].map(c => ({ json: c }));"
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000066"
+    },
+    {
+      "name": "Build MIME",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        560
+      ],
+      "parameters": {
+        "jsCode": "// Builds RFC 822 messages for Gmail messages.insert: they land in the inbox without being sent by anyone.\nconst b64 = s => Buffer.from(s, 'utf8').toString('base64');\nconst wrap = s => s.replace(/.{1,76}/g, '$&\\r\\n');\nconst enc = s => `=?UTF-8?B?${b64(s)}?=`;\nreturn $input.all().map(({ json: c }) => {\n  const boundary = 'b' + Math.random().toString(16).slice(2);\n  const head = [`From: ${c.sender}`, `To: me`, `Subject: ${enc(c.subject)}`, `Date: ${new Date().toUTCString()}`,\n    `Message-ID: <${c.message_id}.${Date.now()}@test.example>`, 'MIME-Version: 1.0'];\n  const text = ['Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap(b64(c.body))].join('\\r\\n');\n  const msg = c.pdf_b64\n    ? [...head, `Content-Type: multipart/mixed; boundary=\"${boundary}\"`, '', `--${boundary}`, text,\n       `--${boundary}`, `Content-Type: application/pdf; name=\"${c.pdf_name}\"`, `Content-Disposition: attachment; filename=\"${c.pdf_name}\"`,\n       'Content-Transfer-Encoding: base64', '', wrap(c.pdf_b64), `--${boundary}--`, ''].join('\\r\\n')\n    : [...head, text].join('\\r\\n');\n  return { json: { case: c.message_id, raw: Buffer.from(msg, 'utf8').toString('base64url') } };\n});"
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000067"
+    },
+    {
+      "name": "Insert into inbox",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        560
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages?internalDateSource=receivedTime",
+        "options": {
+          "timeout": 20000
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ raw: $json.raw, labelIds: ['INBOX', 'UNREAD'] }) }}"
+      },
+      "id": "e4c951e9-0000-4000-8000-000000000068"
+    }
+  ],
+  "connections": {
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "Prepare email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare email": {
+      "main": [
+        [
+          {
+            "node": "Has PDF?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has PDF?": {
+      "main": [
+        [
+          {
+            "node": "Extract PDF text",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build classifier input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract PDF text": {
+      "main": [
+        [
+          {
+            "node": "Build classifier input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test: run test emails": {
+      "main": [
+        [
+          {
+            "node": "Load test emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load test emails": {
+      "main": [
+        [
+          {
+            "node": "Build classifier input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build classifier input": {
+      "main": [
+        [
+          {
+            "node": "One email at a time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One email at a time": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Received",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Received": {
+      "main": [
+        [
+          {
+            "node": "Find previous run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find previous run": {
+      "main": [
+        [
+          {
+            "node": "New email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New email?": {
+      "main": [
+        [
+          {
+            "node": "Pace LLM calls",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "One email at a time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pace LLM calls": {
+      "main": [
+        [
+          {
+            "node": "Classify email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify email": {
+      "main": [
+        [
+          {
+            "node": "Finalize classification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Finalize classification": {
+      "main": [
+        [
+          {
+            "node": "Log classification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log classification": {
+      "main": [
+        [
+          {
+            "node": "Route by type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Classify email",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Order · extract",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Inquiry · extract",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Invoice · extract",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by type": {
+      "main": [
+        [
+          {
+            "node": "Order · extract",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Inquiry · extract",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Invoice · extract",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Complaint · prepare",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Review · result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Order · extract": {
+      "main": [
+        [
+          {
+            "node": "Order · lookup catalog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Order · lookup catalog": {
+      "main": [
+        [
+          {
+            "node": "Order · lookup customers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Order · lookup customers": {
+      "main": [
+        [
+          {
+            "node": "Order · prepare",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Order · prepare": {
+      "main": [
+        [
+          {
+            "node": "Order · create Sales Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Order · create Sales Order": {
+      "main": [
+        [
+          {
+            "node": "Order · result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inquiry · extract": {
+      "main": [
+        [
+          {
+            "node": "Inquiry · prepare",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inquiry · prepare": {
+      "main": [
+        [
+          {
+            "node": "Inquiry · find Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inquiry · find Lead": {
+      "main": [
+        [
+          {
+            "node": "Inquiry · exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inquiry · exists?": {
+      "main": [
+        [
+          {
+            "node": "Inquiry · result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Inquiry · create Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inquiry · create Lead": {
+      "main": [
+        [
+          {
+            "node": "Inquiry · result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invoice · extract": {
+      "main": [
+        [
+          {
+            "node": "Invoice · lookup suppliers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invoice · lookup suppliers": {
+      "main": [
+        [
+          {
+            "node": "Invoice · white list cache",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invoice · white list cache": {
+      "main": [
+        [
+          {
+            "node": "Invoice · cached?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invoice · cached?": {
+      "main": [
+        [
+          {
+            "node": "Invoice · white list",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Invoice · call white list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invoice · call white list": {
+      "main": [
+        [
+          {
+            "node": "Invoice · save white list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invoice · save white list": {
+      "main": [
+        [
+          {
+            "node": "Invoice · white list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invoice · white list": {
+      "main": [
+        [
+          {
+            "node": "Invoice · account history",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invoice · account history": {
+      "main": [
+        [
+          {
+            "node": "Invoice · prepare",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invoice · prepare": {
+      "main": [
+        [
+          {
+            "node": "Invoice · create Purchase Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invoice · create Purchase Invoice": {
+      "main": [
+        [
+          {
+            "node": "Invoice · hold?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invoice · hold?": {
+      "main": [
+        [
+          {
+            "node": "Invoice · tag HOLD",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Invoice · result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invoice · tag HOLD": {
+      "main": [
+        [
+          {
+            "node": "Invoice · comment hold reason",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invoice · comment hold reason": {
+      "main": [
+        [
+          {
+            "node": "Invoice · result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Complaint · prepare": {
+      "main": [
+        [
+          {
+            "node": "Complaint · create Issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Complaint · create Issue": {
+      "main": [
+        [
+          {
+            "node": "Complaint · result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs a human?": {
+      "main": [
+        [
+          {
+            "node": "List labels",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Need reply draft?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List labels": {
+      "main": [
+        [
+          {
+            "node": "Find review label",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find review label": {
+      "main": [
+        [
+          {
+            "node": "Label missing?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Label missing?": {
+      "main": [
+        [
+          {
+            "node": "Create label",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Label for review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create label": {
+      "main": [
+        [
+          {
+            "node": "Label for review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Label for review": {
+      "main": [
+        [
+          {
+            "node": "Keep result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep result": {
+      "main": [
+        [
+          {
+            "node": "Need reply draft?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Need reply draft?": {
+      "main": [
+        [
+          {
+            "node": "Create reply draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create reply draft": {
+      "main": [
+        [
+          {
+            "node": "Mark draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark draft": {
+      "main": [
+        [
+          {
+            "node": "Log result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log result": {
+      "main": [
+        [
+          {
+            "node": "One email at a time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Order · result": {
+      "main": [
+        [
+          {
+            "node": "Needs a human?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inquiry · result": {
+      "main": [
+        [
+          {
+            "node": "Needs a human?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invoice · result": {
+      "main": [
+        [
+          {
+            "node": "Needs a human?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Complaint · result": {
+      "main": [
+        [
+          {
+            "node": "Needs a human?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Review · result": {
+      "main": [
+        [
+          {
+            "node": "Needs a human?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Complaint SLA · every hour": {
+      "main": [
+        [
+          {
+            "node": "Complaint SLA · find overdue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Complaint SLA · find overdue": {
+      "main": [
+        [
+          {
+            "node": "Complaint SLA · each",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Complaint SLA · each": {
+      "main": [
+        [
+          {
+            "node": "Complaint SLA · update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Complaint SLA · update": {
+      "main": [
+        [
+          {
+            "node": "Complaint SLA · comment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test: run Complaint SLA now": {
+      "main": [
+        [
+          {
+            "node": "Complaint SLA · find overdue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test: put test emails into Gmail inbox": {
+      "main": [
+        [
+          {
+            "node": "Test emails with PDFs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test emails with PDFs": {
+      "main": [
+        [
+          {
+            "node": "Build MIME",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build MIME": {
+      "main": [
+        [
+          {
+            "node": "Insert into inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
