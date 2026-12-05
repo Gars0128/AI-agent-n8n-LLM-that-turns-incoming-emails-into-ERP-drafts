@@ -109,7 +109,7 @@ def build() -> dict:
                         "options": {"systemPromptTemplate": PROMPT}},
          "onError": "continueRegularOutput"},
         {"name": "Chat Model", "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini", "typeVersion": 1.2, "position": [1100, 300],
-         "parameters": {"modelName": "models/gemini-2.5-flash", "options": {"temperature": 0}}},
+         "parameters": {"modelName": "models/gemini-3.5-flash-lite", "options": {"temperature": 0}}},
         code("Finalize", FINALIZE_JS, 1360, 80),
         {"name": "Log to Postgres", "type": "n8n-nodes-base.postgres", "typeVersion": 2.6, "position": [1580, 80],
          "parameters": {"operation": "upsert", "schema": {"__rl": True, "mode": "list", "value": "public"},
