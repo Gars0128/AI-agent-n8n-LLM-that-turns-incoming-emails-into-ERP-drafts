@@ -68,10 +68,10 @@ inbox-to-erp/
 **Done when:** a test email in Gmail triggers n8n and the workflow can read an ERPNext item.
 
 ### M2 — Classify + log (day 1–2)
-- [ ] Classifier prompt in `prompts/`; returns type + confidence.
-- [ ] PDF attachments converted to text and included.
-- [ ] Every email logged to Postgres.
-- [ ] 10 test emails covering all 5 types.
+- [x] Classifier prompt in `prompts/`; returns type + confidence.
+- [x] PDF attachments converted to text and included.
+- [x] Every email logged to Postgres.
+- [x] 10 test emails covering all 5 types.
 **Done when:** ≥ 9/10 test emails classified correctly; all logged.
 
 ### M3 — ORDER and INQUIRY branches (day 2)
