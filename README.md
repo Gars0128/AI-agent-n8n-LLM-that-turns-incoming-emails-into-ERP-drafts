@@ -142,7 +142,10 @@ The test set has 12 emails: Polish, German and English, PDFs, a newsletter, an a
 | Correct classification | **12 / 12** |
 | Draft created in ERPNext | 10 / 10 business emails (the other 2 correctly sent to a human) |
 | Swapped-account invoice | caught as HOLD |
-| Time per email | 2–5 s, 3.7 s on average, with `grok-4-1-fast-non-reasoning` |
+| Time per email | 2–5 s, 3.2 s on average in the latest run |
+| LLM cost per email | ~1,600 input + ~125 output tokens ≈ **$0.0023, under 1 grosz** (grok-4.3 list price; printed by every e2e run) |
+
+The workflow asks for `grok-4-1-fast-non-reasoning`; xAI currently answers as `grok-4.3`, so cost is computed at the grok-4.3 price.
 
 Run them yourself in n8n: open the workflow and click **Test: run test emails**.
 
@@ -211,11 +214,17 @@ Production executions run one at a time (`N8N_CONCURRENCY_PRODUCTION_LIMIT=1`), 
 - **Test data only.** All companies, NIPs and IBANs are invented.
 - **No secrets in git.** Keys live in `.env` (git-ignored) and in n8n's encrypted credentials. The exported workflow JSON contains only credential IDs.
 
+## How I built it
+
+I built it with Claude Code as the coding agent, in a harness that follows Lauren Tan's approach: a check beats a prompt.
+`node .agent/verify.mjs fast` (unit + workflow contract) must be green before the agent may call a change done, and `full` adds the live end-to-end run.
+Every mistake the agent made goes into [`.agent/mistakes.md`](.agent/mistakes.md) and ends as an automated check or a design change. For example, a retried POST that duplicated ERP drafts is now a contract rule. Each rule has a self-test that shows it failing.
+
 ## Known limits
 
 - Only the first PDF attachment is read, and only text PDFs work. There is no OCR for scans.
 - The invented suppliers are not in the real VAT white list, so `capsules/termohurt/fixtures/wl_cache.sql` provides fake register entries for them. Real NIPs go to the live API.
 - An inquiry from an existing lead is not appended to that lead's notes.
-- The LLM always reports confidence 1.0. The "unsure" route is driven by the `OTHER` type and failed extractions.
-- Token cost per email is not recorded yet (`token_cost_usd` is empty).
+- The LLM's self-reported confidence is nearly constant (0.95, or 1.0 for `OTHER`), so it is logged but not trusted. The "unsure" route is driven by the `OTHER` type, failed extractions and failed checks. A real signal, such as two independent classifications that must agree, would double the LLM cost.
+- Cost is measured per test run (average per email, from n8n's token counts). It is not stored per email yet (`token_cost_usd` is empty).
 - Gmail OAuth in Google's *testing* mode expires every 7 days.

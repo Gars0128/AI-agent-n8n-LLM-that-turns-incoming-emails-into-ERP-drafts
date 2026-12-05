@@ -5,6 +5,7 @@ Needs the Docker stack running. Calls the real LLM (cents) and takes about a min
 Run: python scripts/e2e.py [--capsule NAME]   (default: all capsules)
 """
 import argparse
+import json
 import os
 import pathlib
 import subprocess
@@ -19,8 +20,23 @@ from scripts.reset_demo import reset  # noqa: E402
 
 PY, ENV = sys.executable, {**os.environ, "MSYS_NO_PATHCONV": "1"}
 N8N_CLI = ["docker", "exec", "-e", "N8N_RUNNERS_BROKER_PORT=5699", "-e", "QUEUE_HEALTH_CHECK_PORT=5698", "-e", "N8N_PORT=5697",
-           "inbox-to-erp-n8n-1", "n8n", "execute", "--rawOutput"]
+           "inbox-to-erp-n8n-1", "n8n", "execute"]
 BUDGET_MS = 30000
+# USD per 1M tokens (input, output), keyed by the model name the provider reports back.
+# shortcut: hand-copied prices (grok-4.3: openrouter.ai/x-ai/grok-4.3, Dec 2026), check the provider's billing page when they change.
+PRICES = {"grok-4.3": (1.25, 2.50)}
+
+
+def llm_usage(out, emails):
+    """Tokens and cost per email from the Chat Model runs in `n8n execute` output (JSON after the ==== line)."""
+    runs = json.loads(out.split("=" * 36, 1)[1])["data"]["resultData"]["runData"].get("Chat Model", [])
+    calls = [r["data"]["ai_languageModel"][0][0]["json"] for r in runs]
+    tin = sum(c["tokenUsage"]["promptTokens"] for c in calls) / emails
+    tout = sum(c["tokenUsage"]["completionTokens"] for c in calls) / emails
+    models = {c["response"]["generations"][0][0]["generationInfo"].get("model_name") for c in calls}
+    price = PRICES.get(next(iter(models))) if len(models) == 1 else None
+    cost = f", ~${(tin * price[0] + tout * price[1]) / 1e6:.4f}" if price else ""
+    return f"{len(calls)} LLM calls ({'/'.join(sorted(map(str, models)))}), per email {tin:.0f} in + {tout:.0f} out tokens{cost}"
 
 
 def run(cmd, **kw):
@@ -34,7 +50,7 @@ def e2e(c):
     run(build + ["--cli-start", "Test: run test emails"])
     t = time.time()
     try:
-        run(N8N_CLI + [f"--id={workflow_id(c)}"], timeout=600)
+        out = run(N8N_CLI + [f"--id={workflow_id(c)}"], timeout=600)
     finally:
         run(build)  # leave the canonical workflow imported
     took = time.time() - t
@@ -59,7 +75,7 @@ def e2e(c):
             fails.append(f"{mid}: note does not mention {case['expected_note']!r} ({note[:120]})")
         if int(ms or 0) > BUDGET_MS:
             fails.append(f"{mid}: {ms} ms, over the {BUDGET_MS // 1000} s budget")
-    return fails, f"{c['name']}: {len(cases)} emails, {took:.0f} s"
+    return fails, f"{c['name']}: {len(cases)} emails, {took:.0f} s; {llm_usage(out, len(cases))}"
 
 
 def main():

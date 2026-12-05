@@ -260,7 +260,7 @@ def main():
                     "-r", "25", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-crf", "20", str(mp4)], check=True)
     gif = docs / "walkthrough.gif"
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4), "-vf",
-                    "fps=8,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4",
+                    "fps=4,scale=880:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=64:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle",  # < 3 MB for mobile
                     str(gif)], check=True)
     for f in (mp4, gif):
         print(f"wrote {f.relative_to(ROOT)} ({f.stat().st_size / 1e6:.1f} MB)")
