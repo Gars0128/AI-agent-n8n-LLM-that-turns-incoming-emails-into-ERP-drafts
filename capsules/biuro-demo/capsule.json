@@ -1,0 +1,39 @@
+{
+  "name": "biuro-demo",
+  "title": "Biuro rachunkowe — cost invoice register (demo)",
+  "intake": { "adapter": "gmail", "query": "label:biuro" },
+  "llm": { "provider": "grok" },
+  "languages": ["pl", "en"],
+  "classify": { "prompt": "prompts/classifier.md", "threshold": 0.8 },
+  "review": { "label": "Biuro – do sprawdzenia" },
+  "fixtures": ["fixtures/wl_cache.sql"],
+  "tests": "test-emails/cases.json",
+  "targets": {
+    "register": { "adapter": "pgtable" }
+  },
+  "types": {
+    "COST_INVOICE": {
+      "label": "Cost invoice",
+      "extract": { "prompt": "prompts/invoice.md", "schema": "schemas/invoice.json" },
+      "checks": [
+        { "use": "pl_nip_iban" },
+        { "use": "pl_vat_white_list" },
+        { "use": "account_history" }
+      ],
+      "act": { "target": "register", "table": "biuro_cost_invoices", "map": {
+        "supplier": "$x.supplier_name",
+        "nip": "$nip",
+        "account": "$iban",
+        "invoice_no": "$x.invoice_number",
+        "issue_date": "$x.issue_date",
+        "due_date": "$x.due_date",
+        "net": "$x.net",
+        "vat": "$x.vat",
+        "gross": "$x.gross",
+        "currency": "$x.currency",
+        "hold_reason": "$hold_reason",
+        "source": "{email.sender}: {email.subject}"
+      } }
+    }
+  }
+}

@@ -1,0 +1,1399 @@
+{
+  "id": "cap166cc28e38e59",
+  "name": "inbox-to-erp · biuro-demo",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "name": "Biuro rachunkowe — cost invoice register (demo)",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -560
+      ],
+      "parameters": {
+        "content": "## Biuro rachunkowe — cost invoice register (demo)\nCapsule `capsules/biuro-demo` on the shared core. Every target document is a DRAFT; a human approves it.",
+        "width": 1380,
+        "height": 300,
+        "color": 7
+      },
+      "id": "4a228ef2-0000-4000-8000-000000000000"
+    },
+    {
+      "name": "Gmail Trigger",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "q": "label:biuro"
+        },
+        "options": {
+          "downloadAttachments": true
+        }
+      },
+      "id": "4a228ef2-0000-4000-8000-000000000001"
+    },
+    {
+      "name": "Prepare email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// shortcut: only the first PDF attachment is read; loop over all attachments when emails start carrying several.\nreturn $input.all().map(item => {\n  const j = item.json, bin = item.binary || {};\n  const pdfKey = Object.keys(bin).find(k => bin[k].mimeType === 'application/pdf' || /\\.pdf$/i.test(bin[k].fileName || ''));\n  return {\n    json: {\n      source: 'gmail',\n      message_id: j.id,\n      thread_id: j.threadId || null,\n      received_at: j.date || null,\n      sender: (j.from && j.from.value && j.from.value[0] && j.from.value[0].address) || (j.from && j.from.text) || '',\n      subject: j.subject || '',\n      body: String(j.text || '').slice(0, 8000),\n      has_pdf: !!pdfKey,\n    },\n    binary: pdfKey ? { pdf: bin[pdfKey] } : undefined,\n  };\n});"
+      },
+      "id": "4a228ef2-0000-4000-8000-000000000002"
+    },
+    {
+      "name": "Has PDF?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.has_pdf }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4a228ef2-0000-4000-8000-000000000003"
+    },
+    {
+      "name": "Extract PDF text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        -100
+      ],
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "pdf",
+        "options": {
+          "joinPages": true,
+          "keepSource": "json"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "id": "4a228ef2-0000-4000-8000-000000000004"
+    },
+    {
+      "name": "Build classifier input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Gmail+PDF items carry the PDF text in `text` (Extract From File); test items carry `pdf_text`.\nreturn $input.all().map(({ json: j }) => {\n  const pdf = String(j.pdf_text || (j.has_pdf ? j.text || '' : '')).slice(0, 8000);\n  return { json: {\n    source: j.source, message_id: j.message_id, thread_id: j.thread_id || null, received_at: j.received_at,\n    sender: j.sender, subject: j.subject, body: j.body, pdf_text: pdf, expected_type: j.expected_type || null,\n    llm_input: `From: ${j.sender}\\nSubject: ${j.subject}\\n\\n${j.body}` + (pdf ? `\\n\\n--- PDF attachment ---\\n${pdf}` : ''),\n  } };\n});"
+      },
+      "id": "4a228ef2-0000-4000-8000-000000000005"
+    },
+    {
+      "name": "Test: run test emails",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {},
+      "id": "4a228ef2-0000-4000-8000-000000000006"
+    },
+    {
+      "name": "Load test emails",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "jsCode": "return [{\"message_id\": \"biuro-01\", \"expected_type\": \"COST_INVOICE\", \"expected_status\": \"draft_created\", \"sender\": \"faktury@papiernik-hurt.example\", \"subject\": \"Faktura FV 1187/11/2026\", \"body\": \"Dzień dobry,\\nw załączeniu faktura za materiały biurowe.\\nPozdrawiamy, Papiernik Hurt\", \"pdf_text\": \"FAKTURA VAT FV 1187/11/2026\\nData wystawienia: 27.11.2026  Termin płatności: 11.12.2026\\nSprzedawca: Papiernik Hurt Sp. z o.o., NIP 626-018-15-91\\nNabywca: Pracownia Mebli Dębowa Sp. z o.o., NIP 7792544617\\nPapier A4 80g  20 ryz  netto 380,00 PLN\\nTonery HP 305A  4 szt.  netto 920,00 PLN\\nRazem netto 1 300,00 PLN  VAT 23%: 299,00 PLN  Brutto: 1 599,00 PLN\\nRachunek: PL72 0830 1661 3186 0913 9099 6030\"}, {\"message_id\": \"biuro-02\", \"expected_type\": \"COST_INVOICE\", \"expected_status\": \"draft_created\", \"sender\": \"billing@chmura-ksiegowa.example\", \"subject\": \"Invoice CK/2026/12/0042 – subscription\", \"body\": \"Hello,\\nplease find attached the invoice for your December subscription.\\nChmura Księgowa billing team\", \"pdf_text\": \"INVOICE CK/2026/12/0042\\nIssue date: 01.12.2026   Payment due: 15.12.2026\\nSeller: Chmura Księgowa Sp. z o.o., VAT ID PL9246281949\\nBuyer: Pracownia Mebli Dębowa Sp. z o.o.\\nBookkeeping software, 5 users, 12.2026   net 450.00 PLN\\nVAT 23%: 103.50 PLN   Total: 553.50 PLN\\nBank account: PL67 8219 9351 8190 9378 6579 7543\"}, {\"message_id\": \"biuro-03\", \"expected_type\": \"COST_INVOICE\", \"expected_status\": \"draft_created\", \"sender\": \"anna.wrobel@czysto-serwis.example\", \"subject\": \"Faktura za sprzątanie – listopad\", \"body\": \"Dzień dobry, przesyłam fakturę za sprzątanie warsztatu w listopadzie.\\nAnna Wróbel\", \"pdf_text\": \"Czysto Serwis Anna Wróbel, NIP 3319487577\\nFaktura nr 34/11/2026 z dnia 30.11.2026, płatna do 14.12.2026\\nNabywca: Pracownia Mebli Dębowa Sp. z o.o., NIP 7792544617\\nSprzątanie hali i biura, 11.2026: netto 1 200,00 PLN, VAT 276,00 PLN, brutto 1 476,00 PLN\\nKonto: PL40 4911 8625 2760 1895 5597 9711\"}, {\"message_id\": \"biuro-04\", \"expected_type\": \"COST_INVOICE\", \"expected_status\": \"on_hold\", \"expected_note\": \"account differs\", \"sender\": \"faktury@papiernik-hurt.example\", \"subject\": \"Faktura FV 1243/12/2026 – nowy numer konta!\", \"body\": \"Dzień dobry,\\nzmieniliśmy bank. Prosimy o wpłatę na nowy rachunek z faktury.\\nPapiernik Hurt\", \"pdf_text\": \"FAKTURA VAT FV 1243/12/2026\\nData wystawienia: 04.12.2026  Termin płatności: 18.12.2026\\nSprzedawca: Papiernik Hurt Sp. z o.o., NIP 6260181591\\nNabywca: Pracownia Mebli Dębowa Sp. z o.o., NIP 7792544617\\nKoperty C4  500 szt.  netto 410,00 PLN\\nVAT 23%: 94,30 PLN   Brutto: 504,30 PLN\\nRachunek: PL93 5075 2917 0342 3667 1276 8426\"}, {\"message_id\": \"biuro-05\", \"expected_type\": \"COST_INVOICE\", \"expected_status\": \"on_hold\", \"expected_note\": \"fails the checksum\", \"sender\": \"biuro@drewno-transport.example\", \"subject\": \"FV 9/12/2026 transport drewna\", \"body\": \"W załączniku faktura za transport desek dębowych z tartaku.\", \"pdf_text\": \"Drewno-Transport Piotr Kos, NIP 5710497462\\nFaktura 9/12/2026 z dnia 02.12.2026, termin 16.12.2026\\nNabywca: Pracownia Mebli Dębowa Sp. z o.o., NIP 7792544617\\nTransport drewna Białowieża – warsztat: netto 800,00 PLN, VAT 184,00 PLN, brutto 984,00 PLN\\nKonto: PL93 5075 2917 0342 3667 1276 8426\"}, {\"message_id\": \"biuro-06\", \"expected_type\": \"OTHER\", \"expected_status\": \"needs_review\", \"sender\": \"newsletter@targi-meblowe.example\", \"subject\": \"Targi Meblowe 2027 – zarezerwuj stoisko\", \"body\": \"Zapraszamy na Targi Meblowe 2027! Early bird do 31 grudnia: stoisko 9 m² już od 2 900 zł netto. Kliknij, aby zarezerwować.\", \"pdf_text\": \"\"}].map(c => ({ json: { ...c, source: 'test', received_at: null, thread_id: null, has_pdf: !!c.pdf_text } }));"
+      },
+      "id": "4a228ef2-0000-4000-8000-000000000007"
+    },
+    {
+      "name": "One email at a time",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1100,
+        80
+      ],
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "4a228ef2-0000-4000-8000-000000000008"
+    },
+    {
+      "name": "Received",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        80
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: { ...$input.first().json, t0: Date.now() } }];"
+      },
+      "id": "4a228ef2-0000-4000-8000-000000000009"
+    },
+    {
+      "name": "Find previous run",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1540,
+        80
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select erp_doc, status from email_log where message_id = $1",
+        "options": {
+          "queryReplacement": "={{ [$json.message_id] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "pgLogLocal000001",
+          "name": "Postgres log"
+        }
+      },
+      "alwaysOutputData": true,
+      "id": "4a228ef2-0000-4000-8000-000000000010"
+    },
+    {
+      "name": "New email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ !$json.erp_doc && $json.status !== 'needs_review' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4a228ef2-0000-4000-8000-000000000011"
+    },
+    {
+      "name": "Pace LLM calls",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        80
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 1,
+        "unit": "seconds"
+      },
+      "id": "4a228ef2-0000-4000-8000-000000000012"
+    },
+    {
+      "name": "Classify email",
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1.2,
+      "position": [
+        2200,
+        80
+      ],
+      "parameters": {
+        "text": "={{ $('Received').first().json.llm_input }}",
+        "schemaType": "manual",
+        "inputSchema": "{\n \"type\": \"object\",\n \"properties\": {\n  \"type\": {\n   \"type\": \"string\",\n   \"enum\": [\n    \"COST_INVOICE\",\n    \"OTHER\"\n   ]\n  },\n  \"confidence\": {\n   \"type\": \"number\",\n   \"minimum\": 0,\n   \"maximum\": 1\n  },\n  \"language\": {\n   \"type\": \"string\",\n   \"enum\": [\n    \"pl\",\n    \"en\",\n    \"other\"\n   ]\n  },\n  \"reason\": {\n   \"type\": \"string\"\n  }\n },\n \"required\": [\n  \"type\",\n  \"confidence\",\n  \"language\",\n  \"reason\"\n ]\n}",
+        "options": {
+          "systemPromptTemplate": "=You sort the bookkeeping inbox of Pracownia Mebli Dębowa Sp. z o.o., a small furniture workshop. Its accounting office books every cost invoice.\nEmails arrive in Polish or English and may include text extracted from a PDF attachment.\n\nPick exactly one type:\n- COST_INVOICE: an invoice the workshop must PAY (faktura kosztowa): materials, office supplies, software, services, rent, transport.\n- OTHER: anything else: newsletters, offers, payment reminders without an invoice, invoices the workshop issued to its own customers, chatter.\n\nRules:\n- Decide by what the sender wants the workshop to do, not by keywords alone.\n- confidence is your probability (0.0 to 1.0) that the type is correct. Use below 0.8 when the email is ambiguous.\n- language is the main language of the email: pl, en or other.\n- reason is one short sentence in English explaining the choice.\n"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "id": "4a228ef2-0000-4000-8000-000000000013"
+    },
+    {
+      "name": "Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatXAiGrok",
+      "typeVersion": 1,
+      "position": [
+        2200,
+        400
+      ],
+      "parameters": {
+        "model": "grok-4-1-fast-non-reasoning",
+        "options": {
+          "temperature": 0
+        }
+      },
+      "id": "4a228ef2-0000-4000-8000-000000000014"
+    },
+    {
+      "name": "Finalize classification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        80
+      ],
+      "parameters": {
+        "jsCode": "const CFG = {\"threshold\": 0.8, \"capsule\": \"biuro-demo\"};\n// CFG: { threshold, capsule } — below the threshold a human reviews the email.\nconst src = $('Received').first().json;\nconst o = $input.first().json.output;\nconst ok = !!(o && o.type);\nconst confidence = ok ? Number(o.confidence) : null;\nreturn [{ json: {\n  message_id: src.message_id, capsule: CFG.capsule, source: src.source, received_at: src.received_at || null,\n  sender: src.sender, subject: src.subject, has_pdf: !!src.pdf_text,\n  type: ok ? o.type : null, confidence, language: ok ? o.language : null,\n  reason: ok ? o.reason : String(JSON.stringify($input.first().json.error || 'no classifier output')).slice(0, 500),\n  expected_type: src.expected_type, status: !ok ? 'error' : (o.type === 'OTHER' || confidence < CFG.threshold) ? 'needs_review' : 'classified',\n  duration_ms: Date.now() - src.t0,\n} }];"
+      },
+      "id": "4a228ef2-0000-4000-8000-000000000015"
+    },
+    {
+      "name": "Log classification",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2640,
+        80
+      ],
+      "parameters": {
+        "operation": "upsert",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "list",
+          "value": "email_log"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "message_id"
+          ],
+          "schema": []
+        },
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "pgLogLocal000001",
+          "name": "Postgres log"
+        }
+      },
+      "id": "4a228ef2-0000-4000-8000-000000000016"
+    },
+    {
+      "name": "Route by type",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2860,
+        80
+      ],
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 2,
+        "output": "={{ $json.status === 'classified' && [\"COST_INVOICE\"].includes($json.type) ? [\"COST_INVOICE\"].indexOf($json.type) : 1 }}"
+      },
+      "id": "4a228ef2-0000-4000-8000-000000000017"
+    },
+    {
+      "name": "Cost invoice · extract",
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1.2,
+      "position": [
+        3280,
+        -220
+      ],
+      "parameters": {
+        "text": "={{ $('Received').first().json.llm_input }}",
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"supplier_name\": {\"type\": \"string\"},\n    \"nip\": {\"type\": \"string\", \"description\": \"Seller's NIP, digits only\"},\n    \"iban\": {\"type\": \"string\", \"description\": \"Seller's bank account exactly as on the invoice\"},\n    \"invoice_number\": {\"type\": \"string\"},\n    \"issue_date\": {\"type\": \"string\", \"description\": \"YYYY-MM-DD\"},\n    \"due_date\": {\"type\": \"string\", \"description\": \"YYYY-MM-DD, empty if not given\"},\n    \"net\": {\"type\": \"number\"},\n    \"vat\": {\"type\": \"number\"},\n    \"gross\": {\"type\": \"number\"},\n    \"currency\": {\"type\": \"string\"}\n  },\n  \"required\": [\"supplier_name\", \"nip\", \"iban\", \"invoice_number\", \"issue_date\", \"due_date\", \"net\", \"vat\", \"gross\", \"currency\"]\n}\n",
+        "options": {
+          "systemPromptTemplate": "=Extract the cost invoice that Pracownia Mebli Dębowa Sp. z o.o. received. The workshop is the buyer (nabywca); extract the SELLER (sprzedawca).\n- nip: the seller's NIP, digits only.\n- iban: the seller's bank account exactly as printed.\n- Dates as YYYY-MM-DD; due_date empty if not given. Amounts as numbers (1 230,50 -> 1230.50). currency defaults to PLN.\n"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "id": "4a228ef2-0000-4000-8000-000000000018"
+    },
+    {
+      "name": "Cost invoice · white list cache",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3500,
+        -220
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select response from wl_cache where nip = $1 and (day = current_date or day is null) order by day nulls first limit 1",
+        "options": {
+          "queryReplacement": "={{ [String($('Cost invoice · extract').first().json.output?.[\"nip\"] || '').replace(/\\D/g, '') || '-'] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "pgLogLocal000001",
+          "name": "Postgres log"
+        }
+      },
+      "alwaysOutputData": true,
+      "id": "4a228ef2-0000-4000-8000-000000000019"
+    },
+    {
+      "name": "Cost invoice · cached?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3720,
+        -220
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ !!$json.response }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4a228ef2-0000-4000-8000-000000000020"
+    },
+    {
+      "name": "Cost invoice · call white list",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3940,
+        -60
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://wykazpodatnikowvat.mf.gov.pl/api/search/nip/' + String($('Cost invoice · extract').first().json.output?.[\"nip\"] || '').replace(/\\D/g, '') + '?date=' + $now.toFormat('yyyy-MM-dd') }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
+      "id": "4a228ef2-0000-4000-8000-000000000021"
+    },
+    {
+      "name": "Cost invoice · save white list",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        4160,
+        -60
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "insert into wl_cache (nip, day, response) select $1, current_date, $2::jsonb where $3::boolean on conflict (nip, day) do update set response = excluded.response returning response",
+        "options": {
+          "queryReplacement": "={{ [String($('Cost invoice · extract').first().json.output?.[\"nip\"] || '').replace(/\\D/g, ''), JSON.stringify($json), !!$json.result] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "pgLogLocal000001",
+          "name": "Postgres log"
+        }
+      },
+      "alwaysOutputData": true,
+      "id": "4a228ef2-0000-4000-8000-000000000022"
+    },
+    {
+      "name": "Cost invoice · white list",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4380,
+        -220
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: { response: $input.first().json.response ?? null } }];"
+      },
+      "id": "4a228ef2-0000-4000-8000-000000000023"
+    },
+    {
+      "name": "Cost invoice · account history",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        4600,
+        -220
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select iban from email_log where capsule = $3 and nip = $1 and iban is not null and message_id <> $2 and status = 'draft_created' order by logged_at desc limit 1",
+        "options": {
+          "queryReplacement": "={{ [String($('Cost invoice · extract').first().json.output?.[\"nip\"] || '').replace(/\\D/g, ''), $('Received').first().json.message_id, \"biuro-demo\"] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "pgLogLocal000001",
+          "name": "Postgres log"
+        }
+      },
+      "alwaysOutputData": true,
+      "id": "4a228ef2-0000-4000-8000-000000000024"
+    },
+    {
+      "name": "Cost invoice · prepare",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4820,
+        -220
+      ],
+      "parameters": {
+        "jsCode": "const CFG = {\"checks\": [{\"use\": \"pl_nip_iban\"}, {\"use\": \"pl_vat_white_list\"}, {\"use\": \"account_history\"}], \"vars\": {}, \"map\": {\"supplier\": \"$x.supplier_name\", \"nip\": \"$nip\", \"account\": \"$iban\", \"invoice_no\": \"$x.invoice_number\", \"issue_date\": \"$x.issue_date\", \"due_date\": \"$x.due_date\", \"net\": \"$x.net\", \"vat\": \"$x.vat\", \"gross\": \"$x.gross\", \"currency\": \"$x.currency\", \"hold_reason\": \"$hold_reason\", \"source\": \"{email.sender}: {email.subject}\"}, \"dedupe\": null, \"texts\": {}, \"nodes\": {\"lookup\": {}, \"io\": {\"white_list\": \"Cost invoice · white list\", \"account_history\": \"Cost invoice · account history\"}, \"extract\": \"Cost invoice · extract\"}};\n// Catalog / counterparty matching. Pure functions, prepended to Code nodes by core/pipeline.py.\nconst norm = s => String(s || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD')\n  .replace(/[\\u0300-\\u036f]/g, '').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, ' ').trim();\n\nfunction bigrams(s) {\n  const t = ` ${norm(s)} `, g = new Map();\n  for (let i = 0; i < t.length - 1; i++) g.set(t.slice(i, i + 2), (g.get(t.slice(i, i + 2)) || 0) + 1);\n  return g;\n}\n\n// Sørensen–Dice on character bigrams: 1 = same text, 0 = nothing in common.\nfunction dice(a, b) {\n  const A = bigrams(a), B = bigrams(b);\n  let inter = 0, n = 0;\n  for (const [k, v] of A) { inter += Math.min(v, B.get(k) || 0); n += v; }\n  for (const v of B.values()) n += v;\n  return n && norm(a) && norm(b) ? (2 * inter) / n : 0;\n}\n\nconst numbers = s => new Set(norm(s).match(/\\d+/g) || []);\n\n// \"8 kW\" must not match \"12 kW\": names that both carry numbers but share none are penalised.\nfunction numbersConflict(a, b) {\n  const A = numbers(a), B = numbers(b);\n  return A.size > 0 && B.size > 0 && ![...A].some(n => B.has(n));\n}\n\nfunction matchLine(line, catalog) {\n  const code = String(line.code || '').trim().toUpperCase();\n  const hay = ` ${code} ${String(line.name || '').toUpperCase()} `;\n  const byCode = catalog.find(c => c.item_code.toUpperCase() === code)\n    || catalog.find(c => new RegExp(`[^A-Z0-9-]${c.item_code.toUpperCase()}[^A-Z0-9-]`).test(hay));\n  if (byCode) return { item_code: byCode.item_code, score: 1, by: 'code' };\n  let best = { item_code: null, score: 0, by: 'name' };\n  for (const c of catalog) {\n    let s = Math.max(dice(line.name_pl, c.item_name), dice(line.name, c.item_name));\n    if (numbersConflict(`${line.name} ${line.name_pl}`, c.item_name)) s *= 0.7;\n    if (s > best.score) best = { item_code: c.item_code, score: s, by: 'name' };\n  }\n  return best;\n}\n\nconst normTax = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^PL(?=\\d)/, '');\n\nfunction matchParty(name, taxId, customers, min = 0.6) {\n  const t = normTax(taxId);\n  const byTax = t && customers.find(c => normTax(c.tax_id) === t);\n  if (byTax) return { name: byTax.name, score: 1, by: 'tax_id' };\n  let best = { name: null, score: 0, by: 'name' };\n  for (const c of customers) {\n    let s = dice(name, c.customer_name);\n    // \"Acme\" written in the email vs \"Acme Sp. j.\" in the target system: whole-word prefix/containment counts as a match.\n    const a = norm(name), b = norm(c.customer_name);\n    if (a.length >= 4 && ` ${b} `.includes(` ${a} `)) s = Math.max(s, 0.9);\n    if (s > best.score) best = { name: c.name, score: s, by: 'name' };\n  }\n  return best.score >= min ? best : { name: null, score: best.score, by: 'none' };\n}\n\n// Polish NIP and bank account (NRB) checksums. Pure functions.\nfunction nipValid(nip) {\n  const d = String(nip || '').replace(/\\D/g, '');\n  if (d.length !== 10) return false;\n  const w = [6, 5, 7, 2, 3, 4, 5, 6, 7];\n  const c = w.reduce((s, x, i) => s + x * Number(d[i]), 0) % 11;\n  return c !== 10 && c === Number(d[9]);\n}\n\n// NRB = 26 digits of a Polish IBAN without \"PL\"; valid when IBAN mod 97 == 1.\nfunction nrbValid(nrb) {\n  const d = String(nrb || '').replace(/\\s/g, '').toUpperCase().replace(/^PL/, '');\n  if (!/^\\d{26}$/.test(d)) return false;\n  const s = d.slice(2) + '2521' + d.slice(0, 2); // P=25, L=21\n  let r = 0;\n  for (const ch of s) r = (r * 10 + Number(ch)) % 97;\n  return r === 1;\n}\n\n// Capsule \"map\" values -> document fields. Pure functions.\n//   \"$x.field\"            value from the context (x = LLM extraction, email, check results, vars)\n//   \"$.field\"             value from the current item inside \"each\"\n//   \"text {x.field}\"      template; missing values become empty\n//   {each, map}           list; {date, min, max, else} validated date; {or: [...]} first non-empty\n// Empty results (null, undefined, \"\") are left out of objects, so ERP defaults apply.\nconst DAY = 864e5;\nconst iso = d => d.toISOString().slice(0, 10);\nconst get = (obj, path) => String(path).split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);\nconst empty = v => v == null || v === '';\n\nfunction relDate(s) { // \"today\", \"+14d\", \"-1d\" or a literal date\n  if (s === 'today') return iso(new Date());\n  const m = /^([+-]\\d+)d$/.exec(s || '');\n  return m ? iso(new Date(Date.now() + Number(m[1]) * DAY)) : s;\n}\n\nfunction interpolate(t, ctx) {\n  return t.replace(/\\{([\\w.]+)\\}/g, (_, p) => (empty(get(ctx, p)) ? '' : String(get(ctx, p)))).replace(/ +([.,;:])/g, '$1').trim();\n}\n\nfunction mapValue(v, ctx, item) {\n  if (typeof v === 'string') {\n    if (v.startsWith('$.')) return get(item, v.slice(2));\n    if (v.startsWith('$')) return get(ctx, v.slice(1));\n    return v.includes('{') ? interpolate(v, item ? { ...ctx, ...item } : ctx) : v;\n  }\n  if (Array.isArray(v)) return v.map(x => mapValue(x, ctx, item));\n  if (!v || typeof v !== 'object') return v;\n  if ('each' in v) return (mapValue(v.each, ctx, item) || []).map(it => mapValue(v.map, ctx, it));\n  if ('or' in v) return v.or.map(x => mapValue(x, ctx, item)).find(x => !empty(x));\n  if ('date' in v) {\n    const d = v.date === 'today' ? relDate('today') : mapValue(v.date, ctx, item);\n    const ok = /^\\d{4}-\\d{2}-\\d{2}$/.test(d || '') && (!v.min || d >= relDate(v.min)) && (!v.max || d <= relDate(v.max));\n    return ok ? d : (v.else ? relDate(v.else) : null);\n  }\n  const out = {};\n  for (const [k, x] of Object.entries(v)) {\n    const r = mapValue(x, ctx, item);\n    if (!empty(r)) out[k] = r;\n  }\n  return out;\n}\n\n// Checks a capsule lists under types.<TYPE>.checks, run in order on one email.\n// Each may set fields on ctx and add to ctx.flags (a human should look), ctx.holds (do not pay / act) or ctx.notes.\n// Needs lib-match.js, lib-checks.js and lib-map.js before it.\nconst digits = s => String(s || '').replace(/\\D/g, '');\nconst nrbOf = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^PL/, '');\n\nconst CHECKS = {\n  // Lines -> catalog: exact code first, then fuzzy name. Sets ctx.lines [{code, qty, rate, raw, score, note}].\n  catalog_match(ctx, c) {\n    const catalog = ctx.lookup(c.lookup).map(r => ({ item_code: r[c.code], item_name: r[c.name], rate: r[c.price] }));\n    const weak = c.weak ?? 0.6, none = c.none ?? 0.35;\n    ctx.lines = (get(ctx.x, c.lines) || []).map(l => {\n      const m = matchLine(l, catalog);\n      const raw = [l.code, l.name, l.unit && `(${l.qty} ${l.unit})`].filter(Boolean).join(' ');\n      const line = { qty: Number(l.qty) > 0 ? Number(l.qty) : 1, raw, score: m.score.toFixed(2) };\n      if (m.score < none) {\n        ctx.flags.push(`no catalog match for \"${raw}\"`);\n        return { ...line, code: c.placeholder, rate: 0, note: interpolate(c.none_note || '{raw}', line) };\n      }\n      if (m.score < weak) {\n        ctx.flags.push(`weak match ${line.score}: \"${raw}\" -> ${m.item_code}`);\n        line.note = interpolate(c.weak_note || '{raw}', line);\n      }\n      return { ...line, code: m.item_code, rate: catalog.find(r => r.item_code === m.item_code).rate || 0 };\n    });\n    if (!ctx.lines.length) throw new Error(`no ${c.lines} found in the email`);\n  },\n\n  // Counterparty -> existing record, by tax id, then by name unless by = \"tax_id\". Sets ctx[c.as].\n  party_match(ctx, c) {\n    const rows = ctx.lookup(c.lookup).map(r => ({ name: r.name, customer_name: r[c.label] || r.name, tax_id: r.tax_id }));\n    const name = c.by === 'tax_id' ? '' : get(ctx.x, c.name), tax = get(ctx.x, c.tax_id);\n    const m = matchParty(name, tax, rows);\n    ctx[c.as] = m.name || c.fallback;\n    if (!m.name) (c.on_miss === 'hold' ? ctx.holds : ctx.flags).push(`${c.as} not found: \"${name || tax || '?'}\"`);\n  },\n\n  // Polish NIP and bank account checksums. Sets ctx.nip, ctx.iban (NRB digits).\n  pl_nip_iban(ctx, c) {\n    ctx.nip = digits(get(ctx.x, c.tax_id || 'nip'));\n    ctx.iban = nrbOf(get(ctx.x, c.account || 'iban'));\n    if (!nipValid(ctx.nip)) ctx.holds.push(`NIP ${ctx.nip || '(missing)'} fails the checksum`);\n    if (!nrbValid(ctx.iban)) ctx.holds.push(`bank account ${ctx.iban || '(missing)'} fails the checksum`);\n  },\n\n  // Polish VAT white list (cached per NIP per day): the taxpayer is active and the account is registered.\n  pl_vat_white_list(ctx, c) {\n    const nip = digits(get(ctx.x, c.tax_id || 'nip')), nrb = nrbOf(get(ctx.x, c.account || 'iban'));\n    const wl = ctx.io('white_list').response;\n    const subject = wl && wl.result && wl.result.subject;\n    if (!wl || !wl.result) ctx.holds.push('VAT white list could not be checked (API error)');\n    else if (!subject) ctx.holds.push(`NIP ${nip} is not on the VAT white list`);\n    else {\n      if (subject.statusVat !== 'Czynny') ctx.holds.push(`VAT status is \"${subject.statusVat}\", not active`);\n      if (!(subject.accountNumbers || []).includes(nrb)) ctx.holds.push(`account ${nrb} is not on the white list for NIP ${nip}`);\n    }\n  },\n\n  // Same counterparty, different bank account than on its last accepted document: classic invoice fraud.\n  account_history(ctx, c) {\n    const prev = ctx.io('account_history').iban, nrb = nrbOf(get(ctx.x, c.account || 'iban'));\n    if (prev && prev !== nrb) ctx.holds.push(`account differs from earlier invoices of this supplier (was ${prev})`);\n  },\n};\n\n// Stage \"checks\" + the first half of \"act\": run the capsule's checks on one email, then map it onto the target document.\n// CFG (injected by core/pipeline.py): { checks, vars, map, dedupe, texts, nodes: { extract, lookup: {name: node}, io: {name: node} } }\n// texts: capsule templates an adapter needs as plain strings (e.g. the hold comment).\nconst email = $('Received').first().json;\nlet x = {};\nif (CFG.nodes.extract) {\n  const ie = $(CFG.nodes.extract).first().json;\n  if (!ie.output) throw new Error('extraction failed: ' + JSON.stringify(ie.error || ie).slice(0, 300));\n  x = ie.output;\n}\nconst ctx = {\n  email: { ...email, sender_name: String(email.sender || '').split('@')[0],\n           text: email.body + (email.pdf_text ? '\\n\\n--- PDF ---\\n' + email.pdf_text : '') },\n  x, flags: [], holds: [], notes: [],\n  lookup: name => $(CFG.nodes.lookup[name]).first().json.data || [],\n  io: name => $(CFG.nodes.io[name]).first().json,\n};\nfor (const c of CFG.checks) CHECKS[c.use](ctx, c);\nctx.hold = ctx.holds.length > 0;\nctx.hold_reason = ctx.holds.join('; ');\nfor (const [k, v] of Object.entries(CFG.vars)) ctx[k] = mapValue(v, ctx);\n\nconst { lookup, io, ...keep } = ctx;\nconst texts = Object.fromEntries(Object.entries(CFG.texts).map(([k, t]) => [k, interpolate(t, ctx)]));\nreturn [{ json: { doc: mapValue(CFG.map, ctx), dedupe: CFG.dedupe && mapValue(CFG.dedupe, ctx), texts, ctx: keep } }];"
+      },
+      "onError": "continueRegularOutput",
+      "id": "4a228ef2-0000-4000-8000-000000000025"
+    },
+    {
+      "name": "Cost invoice · insert row",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        5040,
+        -220
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "insert into biuro_cost_invoices (supplier, nip, account, invoice_no, issue_date, due_date, net, vat, gross, currency, hold_reason, source) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning id",
+        "options": {
+          "queryReplacement": "={{ [$('Cost invoice · prepare').first().json.doc['supplier'] ?? null, $('Cost invoice · prepare').first().json.doc['nip'] ?? null, $('Cost invoice · prepare').first().json.doc['account'] ?? null, $('Cost invoice · prepare').first().json.doc['invoice_no'] ?? null, $('Cost invoice · prepare').first().json.doc['issue_date'] ?? null, $('Cost invoice · prepare').first().json.doc['due_date'] ?? null, $('Cost invoice · prepare').first().json.doc['net'] ?? null, $('Cost invoice · prepare').first().json.doc['vat'] ?? null, $('Cost invoice · prepare').first().json.doc['gross'] ?? null, $('Cost invoice · prepare').first().json.doc['currency'] ?? null, $('Cost invoice · prepare').first().json.doc['hold_reason'] ?? null, $('Cost invoice · prepare').first().json.doc['source'] ?? null] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "pgLogLocal000001",
+          "name": "Postgres log"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "id": "4a228ef2-0000-4000-8000-000000000026"
+    },
+    {
+      "name": "Cost invoice · result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6280,
+        -220
+      ],
+      "parameters": {
+        "jsCode": "const CFG = {\"doc_label\": \"row biuro_cost_invoices\", \"id_path\": \"id\", \"nodes\": {\"prepare\": \"Cost invoice · prepare\", \"create\": \"Cost invoice · insert row\"}, \"act\": true, \"reply\": null};\n// Capsule \"map\" values -> document fields. Pure functions.\n//   \"$x.field\"            value from the context (x = LLM extraction, email, check results, vars)\n//   \"$.field\"             value from the current item inside \"each\"\n//   \"text {x.field}\"      template; missing values become empty\n//   {each, map}           list; {date, min, max, else} validated date; {or: [...]} first non-empty\n// Empty results (null, undefined, \"\") are left out of objects, so ERP defaults apply.\nconst DAY = 864e5;\nconst iso = d => d.toISOString().slice(0, 10);\nconst get = (obj, path) => String(path).split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);\nconst empty = v => v == null || v === '';\n\nfunction relDate(s) { // \"today\", \"+14d\", \"-1d\" or a literal date\n  if (s === 'today') return iso(new Date());\n  const m = /^([+-]\\d+)d$/.exec(s || '');\n  return m ? iso(new Date(Date.now() + Number(m[1]) * DAY)) : s;\n}\n\nfunction interpolate(t, ctx) {\n  return t.replace(/\\{([\\w.]+)\\}/g, (_, p) => (empty(get(ctx, p)) ? '' : String(get(ctx, p)))).replace(/ +([.,;:])/g, '$1').trim();\n}\n\nfunction mapValue(v, ctx, item) {\n  if (typeof v === 'string') {\n    if (v.startsWith('$.')) return get(item, v.slice(2));\n    if (v.startsWith('$')) return get(ctx, v.slice(1));\n    return v.includes('{') ? interpolate(v, item ? { ...ctx, ...item } : ctx) : v;\n  }\n  if (Array.isArray(v)) return v.map(x => mapValue(x, ctx, item));\n  if (!v || typeof v !== 'object') return v;\n  if ('each' in v) return (mapValue(v.each, ctx, item) || []).map(it => mapValue(v.map, ctx, it));\n  if ('or' in v) return v.or.map(x => mapValue(x, ctx, item)).find(x => !empty(x));\n  if ('date' in v) {\n    const d = v.date === 'today' ? relDate('today') : mapValue(v.date, ctx, item);\n    const ok = /^\\d{4}-\\d{2}-\\d{2}$/.test(d || '') && (!v.min || d >= relDate(v.min)) && (!v.max || d <= relDate(v.max));\n    return ok ? d : (v.else ? relDate(v.else) : null);\n  }\n  const out = {};\n  for (const [k, x] of Object.entries(v)) {\n    const r = mapValue(x, ctx, item);\n    if (!empty(r)) out[k] = r;\n  }\n  return out;\n}\n\n// Shared result shape for every type + reply drafts (a human sends them). Needs lib-map.js.\n\n// Target errors arrive as escaped JSON inside n8n's error: keep only the human sentence.\nfunction errText(x) {\n  const s = (typeof x === 'string' ? x : JSON.stringify(x || 'unknown error'))\n    .replace(/\\\\+n/g, ' ').replace(/\\\\/g, '').replace(/<[^>]*>/g, '');\n  const m = s.match(/(?:ValidationError|Exception|Error): ([^\"]+)/);\n  return (m ? m[1] : s).trim().slice(0, 400);\n}\n\n// templates: { lang: \"text with {doc} and {x.field}\" } from the capsule's replies file, or null.\nfunction reply(templates, lang, subject, ctx) {\n  if (!templates) return null;\n  const t = templates[lang] || templates.en || Object.values(templates)[0];\n  return { subject: /^(re|aw|odp):/i.test(subject || '') ? subject : `Re: ${subject || ''}`, body: interpolate(t, ctx) };\n}\n\nfunction result(f) {\n  const ctx = $('Received').first().json;\n  return [{ json: {\n    message_id: ctx.message_id, source: ctx.source, sender: ctx.sender, thread_id: ctx.thread_id || null,\n    status: f.status, erp_doc: f.erp_doc || null, note: f.note || null, nip: f.nip || null, iban: f.iban || null,\n    reply_subject: f.reply ? f.reply.subject : null, reply_body: f.reply ? f.reply.body : null,\n    reply_draft: false, duration_ms: Date.now() - ctx.t0,\n  } }];\n}\n\n// Stage \"act\" outcome -> one log row. Status: error > on_hold > draft_needs_check > draft_created; no act = review.\n// CFG: { act, doc_label, id_path, reply, nodes: { prepare, find, create } }\nconst cls = $('Log classification').first().json;\nif (!CFG.act) return result({ status: cls.status, note: `${cls.type || 'unclassified'} (confidence ${cls.confidence ?? '-'}): ${cls.reason}` });\n\nconst prep = $(CFG.nodes.prepare).first().json;\nif (prep.error) return result({ status: 'error', note: errText(prep.error) });\nconst ctx = prep.ctx;\nconst found = CFG.nodes.find ? ($(CFG.nodes.find).first().json.data || [])[0] : null;\nconst res = found ? null : $(CFG.nodes.create).first().json;\nconst id = found ? found.name : get(res, CFG.id_path);\nif (!id) return result({ status: 'error', note: errText(res.error || res), nip: ctx.nip, iban: ctx.iban });\n\nconst note = [ctx.hold && `HOLD: ${ctx.hold_reason}`, ...ctx.flags, found && 'already exists, not updated', ...ctx.notes]\n  .filter(Boolean).join('; ');\nreturn result({\n  status: ctx.hold ? 'on_hold' : ctx.flags.length ? 'draft_needs_check' : 'draft_created',\n  erp_doc: `${CFG.doc_label} ${id}`, note, nip: ctx.nip, iban: ctx.iban,\n  reply: reply(CFG.reply, cls.language, cls.subject, { ...ctx, doc: id }),\n});"
+      },
+      "id": "4a228ef2-0000-4000-8000-000000000027"
+    },
+    {
+      "name": "Review · result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6280,
+        80
+      ],
+      "parameters": {
+        "jsCode": "const CFG = {\"act\": false};\n// Capsule \"map\" values -> document fields. Pure functions.\n//   \"$x.field\"            value from the context (x = LLM extraction, email, check results, vars)\n//   \"$.field\"             value from the current item inside \"each\"\n//   \"text {x.field}\"      template; missing values become empty\n//   {each, map}           list; {date, min, max, else} validated date; {or: [...]} first non-empty\n// Empty results (null, undefined, \"\") are left out of objects, so ERP defaults apply.\nconst DAY = 864e5;\nconst iso = d => d.toISOString().slice(0, 10);\nconst get = (obj, path) => String(path).split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);\nconst empty = v => v == null || v === '';\n\nfunction relDate(s) { // \"today\", \"+14d\", \"-1d\" or a literal date\n  if (s === 'today') return iso(new Date());\n  const m = /^([+-]\\d+)d$/.exec(s || '');\n  return m ? iso(new Date(Date.now() + Number(m[1]) * DAY)) : s;\n}\n\nfunction interpolate(t, ctx) {\n  return t.replace(/\\{([\\w.]+)\\}/g, (_, p) => (empty(get(ctx, p)) ? '' : String(get(ctx, p)))).replace(/ +([.,;:])/g, '$1').trim();\n}\n\nfunction mapValue(v, ctx, item) {\n  if (typeof v === 'string') {\n    if (v.startsWith('$.')) return get(item, v.slice(2));\n    if (v.startsWith('$')) return get(ctx, v.slice(1));\n    return v.includes('{') ? interpolate(v, item ? { ...ctx, ...item } : ctx) : v;\n  }\n  if (Array.isArray(v)) return v.map(x => mapValue(x, ctx, item));\n  if (!v || typeof v !== 'object') return v;\n  if ('each' in v) return (mapValue(v.each, ctx, item) || []).map(it => mapValue(v.map, ctx, it));\n  if ('or' in v) return v.or.map(x => mapValue(x, ctx, item)).find(x => !empty(x));\n  if ('date' in v) {\n    const d = v.date === 'today' ? relDate('today') : mapValue(v.date, ctx, item);\n    const ok = /^\\d{4}-\\d{2}-\\d{2}$/.test(d || '') && (!v.min || d >= relDate(v.min)) && (!v.max || d <= relDate(v.max));\n    return ok ? d : (v.else ? relDate(v.else) : null);\n  }\n  const out = {};\n  for (const [k, x] of Object.entries(v)) {\n    const r = mapValue(x, ctx, item);\n    if (!empty(r)) out[k] = r;\n  }\n  return out;\n}\n\n// Shared result shape for every type + reply drafts (a human sends them). Needs lib-map.js.\n\n// Target errors arrive as escaped JSON inside n8n's error: keep only the human sentence.\nfunction errText(x) {\n  const s = (typeof x === 'string' ? x : JSON.stringify(x || 'unknown error'))\n    .replace(/\\\\+n/g, ' ').replace(/\\\\/g, '').replace(/<[^>]*>/g, '');\n  const m = s.match(/(?:ValidationError|Exception|Error): ([^\"]+)/);\n  return (m ? m[1] : s).trim().slice(0, 400);\n}\n\n// templates: { lang: \"text with {doc} and {x.field}\" } from the capsule's replies file, or null.\nfunction reply(templates, lang, subject, ctx) {\n  if (!templates) return null;\n  const t = templates[lang] || templates.en || Object.values(templates)[0];\n  return { subject: /^(re|aw|odp):/i.test(subject || '') ? subject : `Re: ${subject || ''}`, body: interpolate(t, ctx) };\n}\n\nfunction result(f) {\n  const ctx = $('Received').first().json;\n  return [{ json: {\n    message_id: ctx.message_id, source: ctx.source, sender: ctx.sender, thread_id: ctx.thread_id || null,\n    status: f.status, erp_doc: f.erp_doc || null, note: f.note || null, nip: f.nip || null, iban: f.iban || null,\n    reply_subject: f.reply ? f.reply.subject : null, reply_body: f.reply ? f.reply.body : null,\n    reply_draft: false, duration_ms: Date.now() - ctx.t0,\n  } }];\n}\n\n// Stage \"act\" outcome -> one log row. Status: error > on_hold > draft_needs_check > draft_created; no act = review.\n// CFG: { act, doc_label, id_path, reply, nodes: { prepare, find, create } }\nconst cls = $('Log classification').first().json;\nif (!CFG.act) return result({ status: cls.status, note: `${cls.type || 'unclassified'} (confidence ${cls.confidence ?? '-'}): ${cls.reason}` });\n\nconst prep = $(CFG.nodes.prepare).first().json;\nif (prep.error) return result({ status: 'error', note: errText(prep.error) });\nconst ctx = prep.ctx;\nconst found = CFG.nodes.find ? ($(CFG.nodes.find).first().json.data || [])[0] : null;\nconst res = found ? null : $(CFG.nodes.create).first().json;\nconst id = found ? found.name : get(res, CFG.id_path);\nif (!id) return result({ status: 'error', note: errText(res.error || res), nip: ctx.nip, iban: ctx.iban });\n\nconst note = [ctx.hold && `HOLD: ${ctx.hold_reason}`, ...ctx.flags, found && 'already exists, not updated', ...ctx.notes]\n  .filter(Boolean).join('; ');\nreturn result({\n  status: ctx.hold ? 'on_hold' : ctx.flags.length ? 'draft_needs_check' : 'draft_created',\n  erp_doc: `${CFG.doc_label} ${id}`, note, nip: ctx.nip, iban: ctx.iban,\n  reply: reply(CFG.reply, cls.language, cls.subject, { ...ctx, doc: id }),\n});"
+      },
+      "id": "4a228ef2-0000-4000-8000-000000000028"
+    },
+    {
+      "name": "Needs a human?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        6680,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.source === 'gmail' && $json.status !== 'draft_created' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4a228ef2-0000-4000-8000-000000000029"
+    },
+    {
+      "name": "List labels",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        6900,
+        -80
+      ],
+      "parameters": {
+        "resource": "label",
+        "operation": "getAll",
+        "returnAll": true
+      },
+      "onError": "continueRegularOutput",
+      "id": "4a228ef2-0000-4000-8000-000000000030"
+    },
+    {
+      "name": "Find review label",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7120,
+        -80
+      ],
+      "parameters": {
+        "jsCode": "const CFG = {\"label\": \"Biuro – do sprawdzenia\"};\nconst l = $input.all().map(i => i.json).find(l => l.name === CFG.label);\nreturn [{ json: { id: l ? l.id : null } }];"
+      },
+      "id": "4a228ef2-0000-4000-8000-000000000031"
+    },
+    {
+      "name": "Label missing?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        7340,
+        -80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ !$json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4a228ef2-0000-4000-8000-000000000032"
+    },
+    {
+      "name": "Create label",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        7560,
+        -180
+      ],
+      "parameters": {
+        "resource": "label",
+        "operation": "create",
+        "name": "Biuro – do sprawdzenia",
+        "options": {}
+      },
+      "onError": "continueRegularOutput",
+      "id": "4a228ef2-0000-4000-8000-000000000033"
+    },
+    {
+      "name": "Label for review",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        7780,
+        -80
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "addLabels",
+        "messageId": "={{ $('Needs a human?').first().json.message_id }}",
+        "labelIds": "={{ [$json.id] }}"
+      },
+      "onError": "continueRegularOutput",
+      "id": "4a228ef2-0000-4000-8000-000000000034"
+    },
+    {
+      "name": "Keep result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8000,
+        -80
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: $('Needs a human?').first().json }];"
+      },
+      "id": "4a228ef2-0000-4000-8000-000000000035"
+    },
+    {
+      "name": "Need reply draft?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        8220,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.source === 'gmail' && !!$json.reply_body }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4a228ef2-0000-4000-8000-000000000036"
+    },
+    {
+      "name": "Create reply draft",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        8440,
+        -20
+      ],
+      "parameters": {
+        "resource": "draft",
+        "operation": "create",
+        "subject": "={{ $json.reply_subject }}",
+        "emailType": "text",
+        "message": "={{ $json.reply_body }}",
+        "options": {
+          "threadId": "={{ $json.thread_id }}",
+          "sendTo": "={{ $json.sender }}"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "id": "4a228ef2-0000-4000-8000-000000000037"
+    },
+    {
+      "name": "Mark draft",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8660,
+        -20
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: { ...$('Need reply draft?').first().json, reply_draft: !!$input.first().json.id } }];"
+      },
+      "id": "4a228ef2-0000-4000-8000-000000000038"
+    },
+    {
+      "name": "Log result",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        8880,
+        80
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "update email_log set status = $2, erp_doc = $3, note = $4, nip = $5, iban = $6, reply_draft = $7, duration_ms = $8 where message_id = $1",
+        "options": {
+          "queryReplacement": "={{ [$json.message_id, $json.status, $json.erp_doc, $json.note, $json.nip, $json.iban, $json.reply_draft, $json.duration_ms] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "pgLogLocal000001",
+          "name": "Postgres log"
+        }
+      },
+      "id": "4a228ef2-0000-4000-8000-000000000039"
+    },
+    {
+      "name": "Test: put test emails into Gmail inbox",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        560
+      ],
+      "parameters": {},
+      "id": "4a228ef2-0000-4000-8000-000000000040"
+    },
+    {
+      "name": "Test emails with PDFs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        560
+      ],
+      "parameters": {
+        "jsCode": "return [{\"message_id\": \"biuro-01\", \"sender\": \"faktury@papiernik-hurt.example\", \"subject\": \"Faktura FV 1187/11/2026\", \"body\": \"Dzień dobry,\\nw załączeniu faktura za materiały biurowe.\\nPozdrawiamy, Papiernik Hurt\", \"pdf_b64\": \"JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUgODQyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCA0OTIgPj4Kc3RyZWFtCkJUIC9GMSAxMSBUZiAxNCBUTCA1NiA3OTAgVGQgKEZBS1RVUkEgVkFUIEZWIDExODcvMTEvMjAyNikgVGogVCogKERhdGEgd3lzdGF3aWVuaWE6IDI3LjExLjIwMjYgIFRlcm1pbiBwbGF0bm9zY2k6IDExLjEyLjIwMjYpIFRqIFQqIChTcHJ6ZWRhd2NhOiBQYXBpZXJuaWsgSHVydCBTcC4geiBvLm8uLCBOSVAgNjI2LTAxOC0xNS05MSkgVGogVCogKE5hYnl3Y2E6IFByYWNvd25pYSBNZWJsaSBEZWJvd2EgU3AuIHogby5vLiwgTklQIDc3OTI1NDQ2MTcpIFRqIFQqIChQYXBpZXIgQTQgODBnICAyMCByeXogIG5ldHRvIDM4MCwwMCBQTE4pIFRqIFQqIChUb25lcnkgSFAgMzA1QSAgNCBzenQuICBuZXR0byA5MjAsMDAgUExOKSBUaiBUKiAoUmF6ZW0gbmV0dG8gMSAzMDAsMDAgUExOICBWQVQgMjMlOiAyOTksMDAgUExOICBCcnV0dG86IDEgNTk5LDAwIFBMTikgVGogVCogKFJhY2h1bmVrOiBQTDcyIDA4MzAgMTY2MSAzMTg2IDA5MTMgOTA5OSA2MDMwKSBUaiBUKiBFVAplbmRzdHJlYW0KZW5kb2JqCjUgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhIC9FbmNvZGluZyAvV2luQW5zaUVuY29kaW5nID4+CmVuZG9iagp4cmVmCjAgNgowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAowMDAwMDAwMTE1IDAwMDAwIG4gCjAwMDAwMDAyNDEgMDAwMDAgbiAKMDAwMDAwMDc4NCAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDYgL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjg4MQolJUVPRgo=\", \"pdf_name\": \"biuro-01.pdf\"}, {\"message_id\": \"biuro-02\", \"sender\": \"billing@chmura-ksiegowa.example\", \"subject\": \"Invoice CK/2026/12/0042 – subscription\", \"body\": \"Hello,\\nplease find attached the invoice for your December subscription.\\nChmura Księgowa billing team\", \"pdf_b64\": \"JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUgODQyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCA0MDIgPj4Kc3RyZWFtCkJUIC9GMSAxMSBUZiAxNCBUTCA1NiA3OTAgVGQgKElOVk9JQ0UgQ0svMjAyNi8xMi8wMDQyKSBUaiBUKiAoSXNzdWUgZGF0ZTogMDEuMTIuMjAyNiAgIFBheW1lbnQgZHVlOiAxNS4xMi4yMDI2KSBUaiBUKiAoU2VsbGVyOiBDaG11cmEgS3NpZWdvd2EgU3AuIHogby5vLiwgVkFUIElEIFBMOTI0NjI4MTk0OSkgVGogVCogKEJ1eWVyOiBQcmFjb3duaWEgTWVibGkgRGVib3dhIFNwLiB6IG8uby4pIFRqIFQqIChCb29ra2VlcGluZyBzb2Z0d2FyZSwgNSB1c2VycywgMTIuMjAyNiAgIG5ldCA0NTAuMDAgUExOKSBUaiBUKiAoVkFUIDIzJTogMTAzLjUwIFBMTiAgIFRvdGFsOiA1NTMuNTAgUExOKSBUaiBUKiAoQmFuayBhY2NvdW50OiBQTDY3IDgyMTkgOTM1MSA4MTkwIDkzNzggNjU3OSA3NTQzKSBUaiBUKiBFVAplbmRzdHJlYW0KZW5kb2JqCjUgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhIC9FbmNvZGluZyAvV2luQW5zaUVuY29kaW5nID4+CmVuZG9iagp4cmVmCjAgNgowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAowMDAwMDAwMTE1IDAwMDAwIG4gCjAwMDAwMDAyNDEgMDAwMDAgbiAKMDAwMDAwMDY5NCAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDYgL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjc5MQolJUVPRgo=\", \"pdf_name\": \"biuro-02.pdf\"}, {\"message_id\": \"biuro-03\", \"sender\": \"anna.wrobel@czysto-serwis.example\", \"subject\": \"Faktura za sprzątanie – listopad\", \"body\": \"Dzień dobry, przesyłam fakturę za sprzątanie warsztatu w listopadzie.\\nAnna Wróbel\", \"pdf_b64\": \"JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUgODQyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCAzNjYgPj4Kc3RyZWFtCkJUIC9GMSAxMSBUZiAxNCBUTCA1NiA3OTAgVGQgKEN6eXN0byBTZXJ3aXMgQW5uYSBXcvNiZWwsIE5JUCAzMzE5NDg3NTc3KSBUaiBUKiAoRmFrdHVyYSBuciAzNC8xMS8yMDI2IHogZG5pYSAzMC4xMS4yMDI2LCBwbGF0bmEgZG8gMTQuMTIuMjAyNikgVGogVCogKE5hYnl3Y2E6IFByYWNvd25pYSBNZWJsaSBEZWJvd2EgU3AuIHogby5vLiwgTklQIDc3OTI1NDQ2MTcpIFRqIFQqIChTcHJ6YXRhbmllIGhhbGkgaSBiaXVyYSwgMTEuMjAyNjogbmV0dG8gMSAyMDAsMDAgUExOLCBWQVQgMjc2LDAwIFBMTiwgYnJ1dHRvIDEgNDc2LDAwIFBMTikgVGogVCogKEtvbnRvOiBQTDQwIDQ5MTEgODYyNSAyNzYwIDE4OTUgNTU5NyA5NzExKSBUaiBUKiBFVAplbmRzdHJlYW0KZW5kb2JqCjUgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhIC9FbmNvZGluZyAvV2luQW5zaUVuY29kaW5nID4+CmVuZG9iagp4cmVmCjAgNgowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAowMDAwMDAwMTE1IDAwMDAwIG4gCjAwMDAwMDAyNDEgMDAwMDAgbiAKMDAwMDAwMDY1OCAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDYgL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjc1NQolJUVPRgo=\", \"pdf_name\": \"biuro-03.pdf\"}, {\"message_id\": \"biuro-04\", \"sender\": \"faktury@papiernik-hurt.example\", \"subject\": \"Faktura FV 1243/12/2026 – nowy numer konta!\", \"body\": \"Dzień dobry,\\nzmieniliśmy bank. Prosimy o wpłatę na nowy rachunek z faktury.\\nPapiernik Hurt\", \"pdf_b64\": \"JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUgODQyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCA0MTEgPj4Kc3RyZWFtCkJUIC9GMSAxMSBUZiAxNCBUTCA1NiA3OTAgVGQgKEZBS1RVUkEgVkFUIEZWIDEyNDMvMTIvMjAyNikgVGogVCogKERhdGEgd3lzdGF3aWVuaWE6IDA0LjEyLjIwMjYgIFRlcm1pbiBwbGF0bm9zY2k6IDE4LjEyLjIwMjYpIFRqIFQqIChTcHJ6ZWRhd2NhOiBQYXBpZXJuaWsgSHVydCBTcC4geiBvLm8uLCBOSVAgNjI2MDE4MTU5MSkgVGogVCogKE5hYnl3Y2E6IFByYWNvd25pYSBNZWJsaSBEZWJvd2EgU3AuIHogby5vLiwgTklQIDc3OTI1NDQ2MTcpIFRqIFQqIChLb3BlcnR5IEM0ICA1MDAgc3p0LiAgbmV0dG8gNDEwLDAwIFBMTikgVGogVCogKFZBVCAyMyU6IDk0LDMwIFBMTiAgIEJydXR0bzogNTA0LDMwIFBMTikgVGogVCogKFJhY2h1bmVrOiBQTDkzIDUwNzUgMjkxNyAwMzQyIDM2NjcgMTI3NiA4NDI2KSBUaiBUKiBFVAplbmRzdHJlYW0KZW5kb2JqCjUgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhIC9FbmNvZGluZyAvV2luQW5zaUVuY29kaW5nID4+CmVuZG9iagp4cmVmCjAgNgowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAowMDAwMDAwMTE1IDAwMDAwIG4gCjAwMDAwMDAyNDEgMDAwMDAgbiAKMDAwMDAwMDcwMyAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDYgL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjgwMAolJUVPRgo=\", \"pdf_name\": \"biuro-04.pdf\"}, {\"message_id\": \"biuro-05\", \"sender\": \"biuro@drewno-transport.example\", \"subject\": \"FV 9/12/2026 transport drewna\", \"body\": \"W załączniku faktura za transport desek dębowych z tartaku.\", \"pdf_b64\": \"JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUgODQyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCAzNjIgPj4Kc3RyZWFtCkJUIC9GMSAxMSBUZiAxNCBUTCA1NiA3OTAgVGQgKERyZXduby1UcmFuc3BvcnQgUGlvdHIgS29zLCBOSVAgNTcxMDQ5NzQ2MikgVGogVCogKEZha3R1cmEgOS8xMi8yMDI2IHogZG5pYSAwMi4xMi4yMDI2LCB0ZXJtaW4gMTYuMTIuMjAyNikgVGogVCogKE5hYnl3Y2E6IFByYWNvd25pYSBNZWJsaSBEZWJvd2EgU3AuIHogby5vLiwgTklQIDc3OTI1NDQ2MTcpIFRqIFQqIChUcmFuc3BvcnQgZHJld25hIEJpYWxvd2llemEgPyB3YXJzenRhdDogbmV0dG8gODAwLDAwIFBMTiwgVkFUIDE4NCwwMCBQTE4sIGJydXR0byA5ODQsMDAgUExOKSBUaiBUKiAoS29udG86IFBMOTMgNTA3NSAyOTE3IDAzNDIgMzY2NyAxMjc2IDg0MjYpIFRqIFQqIEVUCmVuZHN0cmVhbQplbmRvYmoKNSAwIG9iago8PCAvVHlwZSAvRm9udCAvU3VidHlwZSAvVHlwZTEgL0Jhc2VGb250IC9IZWx2ZXRpY2EgL0VuY29kaW5nIC9XaW5BbnNpRW5jb2RpbmcgPj4KZW5kb2JqCnhyZWYKMCA2CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDU4IDAwMDAwIG4gCjAwMDAwMDAxMTUgMDAwMDAgbiAKMDAwMDAwMDI0MSAwMDAwMCBuIAowMDAwMDAwNjU0IDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgNiAvUm9vdCAxIDAgUiA+PgpzdGFydHhyZWYKNzUxCiUlRU9GCg==\", \"pdf_name\": \"biuro-05.pdf\"}, {\"message_id\": \"biuro-06\", \"sender\": \"newsletter@targi-meblowe.example\", \"subject\": \"Targi Meblowe 2027 – zarezerwuj stoisko\", \"body\": \"Zapraszamy na Targi Meblowe 2027! Early bird do 31 grudnia: stoisko 9 m² już od 2 900 zł netto. Kliknij, aby zarezerwować.\"}].map(c => ({ json: c }));"
+      },
+      "id": "4a228ef2-0000-4000-8000-000000000041"
+    },
+    {
+      "name": "Build MIME",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        560
+      ],
+      "parameters": {
+        "jsCode": "// Builds RFC 822 messages for Gmail messages.insert: they land in the inbox without being sent by anyone.\nconst b64 = s => Buffer.from(s, 'utf8').toString('base64');\nconst wrap = s => s.replace(/.{1,76}/g, '$&\\r\\n');\nconst enc = s => `=?UTF-8?B?${b64(s)}?=`;\nreturn $input.all().map(({ json: c }) => {\n  const boundary = 'b' + Math.random().toString(16).slice(2);\n  const head = [`From: ${c.sender}`, `To: me`, `Subject: ${enc(c.subject)}`, `Date: ${new Date().toUTCString()}`,\n    `Message-ID: <${c.message_id}.${Date.now()}@test.example>`, 'MIME-Version: 1.0'];\n  const text = ['Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap(b64(c.body))].join('\\r\\n');\n  const msg = c.pdf_b64\n    ? [...head, `Content-Type: multipart/mixed; boundary=\"${boundary}\"`, '', `--${boundary}`, text,\n       `--${boundary}`, `Content-Type: application/pdf; name=\"${c.pdf_name}\"`, `Content-Disposition: attachment; filename=\"${c.pdf_name}\"`,\n       'Content-Transfer-Encoding: base64', '', wrap(c.pdf_b64), `--${boundary}--`, ''].join('\\r\\n')\n    : [...head, text].join('\\r\\n');\n  return { json: { case: c.message_id, raw: Buffer.from(msg, 'utf8').toString('base64url') } };\n});"
+      },
+      "id": "4a228ef2-0000-4000-8000-000000000042"
+    },
+    {
+      "name": "Insert into inbox",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        560
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages?internalDateSource=receivedTime",
+        "options": {
+          "timeout": 20000
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ raw: $json.raw, labelIds: ['INBOX', 'UNREAD'] }) }}"
+      },
+      "id": "4a228ef2-0000-4000-8000-000000000043"
+    }
+  ],
+  "connections": {
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "Prepare email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare email": {
+      "main": [
+        [
+          {
+            "node": "Has PDF?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has PDF?": {
+      "main": [
+        [
+          {
+            "node": "Extract PDF text",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build classifier input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract PDF text": {
+      "main": [
+        [
+          {
+            "node": "Build classifier input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test: run test emails": {
+      "main": [
+        [
+          {
+            "node": "Load test emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load test emails": {
+      "main": [
+        [
+          {
+            "node": "Build classifier input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build classifier input": {
+      "main": [
+        [
+          {
+            "node": "One email at a time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One email at a time": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Received",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Received": {
+      "main": [
+        [
+          {
+            "node": "Find previous run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find previous run": {
+      "main": [
+        [
+          {
+            "node": "New email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New email?": {
+      "main": [
+        [
+          {
+            "node": "Pace LLM calls",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "One email at a time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pace LLM calls": {
+      "main": [
+        [
+          {
+            "node": "Classify email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify email": {
+      "main": [
+        [
+          {
+            "node": "Finalize classification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Finalize classification": {
+      "main": [
+        [
+          {
+            "node": "Log classification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log classification": {
+      "main": [
+        [
+          {
+            "node": "Route by type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Classify email",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Cost invoice · extract",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by type": {
+      "main": [
+        [
+          {
+            "node": "Cost invoice · extract",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Review · result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cost invoice · extract": {
+      "main": [
+        [
+          {
+            "node": "Cost invoice · white list cache",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cost invoice · white list cache": {
+      "main": [
+        [
+          {
+            "node": "Cost invoice · cached?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cost invoice · cached?": {
+      "main": [
+        [
+          {
+            "node": "Cost invoice · white list",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Cost invoice · call white list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cost invoice · call white list": {
+      "main": [
+        [
+          {
+            "node": "Cost invoice · save white list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cost invoice · save white list": {
+      "main": [
+        [
+          {
+            "node": "Cost invoice · white list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cost invoice · white list": {
+      "main": [
+        [
+          {
+            "node": "Cost invoice · account history",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cost invoice · account history": {
+      "main": [
+        [
+          {
+            "node": "Cost invoice · prepare",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cost invoice · prepare": {
+      "main": [
+        [
+          {
+            "node": "Cost invoice · insert row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cost invoice · insert row": {
+      "main": [
+        [
+          {
+            "node": "Cost invoice · result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs a human?": {
+      "main": [
+        [
+          {
+            "node": "List labels",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Need reply draft?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List labels": {
+      "main": [
+        [
+          {
+            "node": "Find review label",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find review label": {
+      "main": [
+        [
+          {
+            "node": "Label missing?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Label missing?": {
+      "main": [
+        [
+          {
+            "node": "Create label",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Label for review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create label": {
+      "main": [
+        [
+          {
+            "node": "Label for review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Label for review": {
+      "main": [
+        [
+          {
+            "node": "Keep result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep result": {
+      "main": [
+        [
+          {
+            "node": "Need reply draft?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Need reply draft?": {
+      "main": [
+        [
+          {
+            "node": "Create reply draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create reply draft": {
+      "main": [
+        [
+          {
+            "node": "Mark draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark draft": {
+      "main": [
+        [
+          {
+            "node": "Log result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log result": {
+      "main": [
+        [
+          {
+            "node": "One email at a time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cost invoice · result": {
+      "main": [
+        [
+          {
+            "node": "Needs a human?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Review · result": {
+      "main": [
+        [
+          {
+            "node": "Needs a human?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test: put test emails into Gmail inbox": {
+      "main": [
+        [
+          {
+            "node": "Test emails with PDFs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test emails with PDFs": {
+      "main": [
+        [
+          {
+            "node": "Build MIME",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build MIME": {
+      "main": [
+        [
+          {
+            "node": "Insert into inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

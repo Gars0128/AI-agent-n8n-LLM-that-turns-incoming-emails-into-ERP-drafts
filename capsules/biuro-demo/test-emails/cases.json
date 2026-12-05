@@ -1,0 +1,58 @@
+[
+ {
+  "message_id": "biuro-01",
+  "expected_type": "COST_INVOICE",
+  "expected_status": "draft_created",
+  "sender": "faktury@papiernik-hurt.example",
+  "subject": "Faktura FV 1187/11/2026",
+  "body": "Dzień dobry,\nw załączeniu faktura za materiały biurowe.\nPozdrawiamy, Papiernik Hurt",
+  "pdf_text": "FAKTURA VAT FV 1187/11/2026\nData wystawienia: 27.11.2026  Termin płatności: 11.12.2026\nSprzedawca: Papiernik Hurt Sp. z o.o., NIP 626-018-15-91\nNabywca: Pracownia Mebli Dębowa Sp. z o.o., NIP 7792544617\nPapier A4 80g  20 ryz  netto 380,00 PLN\nTonery HP 305A  4 szt.  netto 920,00 PLN\nRazem netto 1 300,00 PLN  VAT 23%: 299,00 PLN  Brutto: 1 599,00 PLN\nRachunek: PL72 0830 1661 3186 0913 9099 6030"
+ },
+ {
+  "message_id": "biuro-02",
+  "expected_type": "COST_INVOICE",
+  "expected_status": "draft_created",
+  "sender": "billing@chmura-ksiegowa.example",
+  "subject": "Invoice CK/2026/12/0042 – subscription",
+  "body": "Hello,\nplease find attached the invoice for your December subscription.\nChmura Księgowa billing team",
+  "pdf_text": "INVOICE CK/2026/12/0042\nIssue date: 01.12.2026   Payment due: 15.12.2026\nSeller: Chmura Księgowa Sp. z o.o., VAT ID PL9246281949\nBuyer: Pracownia Mebli Dębowa Sp. z o.o.\nBookkeeping software, 5 users, 12.2026   net 450.00 PLN\nVAT 23%: 103.50 PLN   Total: 553.50 PLN\nBank account: PL67 8219 9351 8190 9378 6579 7543"
+ },
+ {
+  "message_id": "biuro-03",
+  "expected_type": "COST_INVOICE",
+  "expected_status": "draft_created",
+  "sender": "anna.wrobel@czysto-serwis.example",
+  "subject": "Faktura za sprzątanie – listopad",
+  "body": "Dzień dobry, przesyłam fakturę za sprzątanie warsztatu w listopadzie.\nAnna Wróbel",
+  "pdf_text": "Czysto Serwis Anna Wróbel, NIP 3319487577\nFaktura nr 34/11/2026 z dnia 30.11.2026, płatna do 14.12.2026\nNabywca: Pracownia Mebli Dębowa Sp. z o.o., NIP 7792544617\nSprzątanie hali i biura, 11.2026: netto 1 200,00 PLN, VAT 276,00 PLN, brutto 1 476,00 PLN\nKonto: PL40 4911 8625 2760 1895 5597 9711"
+ },
+ {
+  "message_id": "biuro-04",
+  "expected_type": "COST_INVOICE",
+  "expected_status": "on_hold",
+  "expected_note": "account differs",
+  "sender": "faktury@papiernik-hurt.example",
+  "subject": "Faktura FV 1243/12/2026 – nowy numer konta!",
+  "body": "Dzień dobry,\nzmieniliśmy bank. Prosimy o wpłatę na nowy rachunek z faktury.\nPapiernik Hurt",
+  "pdf_text": "FAKTURA VAT FV 1243/12/2026\nData wystawienia: 04.12.2026  Termin płatności: 18.12.2026\nSprzedawca: Papiernik Hurt Sp. z o.o., NIP 6260181591\nNabywca: Pracownia Mebli Dębowa Sp. z o.o., NIP 7792544617\nKoperty C4  500 szt.  netto 410,00 PLN\nVAT 23%: 94,30 PLN   Brutto: 504,30 PLN\nRachunek: PL93 5075 2917 0342 3667 1276 8426"
+ },
+ {
+  "message_id": "biuro-05",
+  "expected_type": "COST_INVOICE",
+  "expected_status": "on_hold",
+  "expected_note": "fails the checksum",
+  "sender": "biuro@drewno-transport.example",
+  "subject": "FV 9/12/2026 transport drewna",
+  "body": "W załączniku faktura za transport desek dębowych z tartaku.",
+  "pdf_text": "Drewno-Transport Piotr Kos, NIP 5710497462\nFaktura 9/12/2026 z dnia 02.12.2026, termin 16.12.2026\nNabywca: Pracownia Mebli Dębowa Sp. z o.o., NIP 7792544617\nTransport drewna Białowieża – warsztat: netto 800,00 PLN, VAT 184,00 PLN, brutto 984,00 PLN\nKonto: PL93 5075 2917 0342 3667 1276 8426"
+ },
+ {
+  "message_id": "biuro-06",
+  "expected_type": "OTHER",
+  "expected_status": "needs_review",
+  "sender": "newsletter@targi-meblowe.example",
+  "subject": "Targi Meblowe 2027 – zarezerwuj stoisko",
+  "body": "Zapraszamy na Targi Meblowe 2027! Early bird do 31 grudnia: stoisko 9 m² już od 2 900 zł netto. Kliknij, aby zarezerwować.",
+  "pdf_text": ""
+ }
+]
