@@ -60,11 +60,11 @@ inbox-to-erp/
 ## Milestones
 
 ### M1 — Infrastructure (day 1)
-- [ ] `docker-compose.yml` with n8n + Postgres; n8n at http://localhost:5678.
-- [ ] ERPNext running via frappe_docker; site created, admin login works.
-- [ ] ERPNext API key/secret created; n8n can GET `/api/resource/Item` from ERPNext.
-- [ ] Seed script: 30 items (heat pumps, parts), 10 customers, 5 suppliers.
-- [ ] Gmail OAuth set up in n8n (Google Cloud OAuth client, redirect to localhost). Test Gmail account.
+- [x] `docker-compose.yml` with n8n + Postgres; n8n at http://localhost:5678.
+- [x] ERPNext running via frappe_docker; site created, admin login works.
+- [x] ERPNext API key/secret created; n8n can GET `/api/resource/Item` from ERPNext.
+- [x] Seed script: 30 items (heat pumps, parts), 10 customers, 5 suppliers.
+- [x] Gmail OAuth set up in n8n (Google Cloud OAuth client, redirect to localhost). Test Gmail account.
 **Done when:** a test email in Gmail triggers n8n and the workflow can read an ERPNext item.
 
 ### M2 — Classify + log (day 1–2)
