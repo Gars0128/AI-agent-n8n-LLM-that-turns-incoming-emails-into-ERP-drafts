@@ -37,24 +37,24 @@ Gmail Trigger (new email + attachments)
 
 ## Stack
 - **n8n** in Docker (`docker.n8n.io/n8nio/n8n`), data in a named volume.
-- **ERPNext** in Docker via the official `frappe/frappe_docker` quick-start (`pwd.yml`). Runs as its own compose project; n8n reaches it via `host.docker.internal` (or a shared Docker network). Verify the current recommended setup in the frappe_docker README before starting.
+- **ERPNext** in Docker via the official `frappe/frappe_docker` quick-start (`pwd.yml`). Runs as its own compose project; n8n reaches it over the shared Docker network (`erpnext_frappe_network`). Verify the current recommended setup in the frappe_docker README before starting.
 - n8n nodes: Gmail Trigger, Extract From File, Text Classifier, Information Extractor, ERPNext node (fall back to HTTP Request + ERPNext REST API if the node lacks something), Gmail (create draft), Postgres (or Google Sheets) for the log.
 - Small Python/JS Code nodes only where n8n can't do it (fuzzy matching, NIP/IBAN checksum).
 - **VAT white list API:** `https://wykazpodatnikowvat.mf.gov.pl/api/` (the old `wl-api.mf.gov.pl` host is retired since 1.12.2026). No API key. `search` is limited to 100 requests/day → cache results per NIP for the day.
 
-## Repo structure (target)
+## Repo structure
 ```
 inbox-to-erp/
-  docker-compose.yml        # n8n (+ postgres for the log)
-  .env.example
-  workflows/                # exported n8n workflow JSON (no credentials)
-  prompts/                  # classifier + extractor prompts
-  schemas/                  # JSON schemas: order, inquiry, invoice, complaint
-  seed/                     # ERP seed data: items, customers, suppliers
-  test-emails/              # ~20 test emails (.eml or .json + PDFs), PL/DE/EN
-  scripts/                  # seed ERPNext, send test emails, etc.
-  PLAN.md
-  README.md                 # written at the end
+  core/                     # the pipeline, same for every client
+    pipeline.py             #   intake -> normalize -> classify -> extract -> checks -> act -> review -> log
+    adapters/               #   gmail (intake), erpnext + pgtable (targets)
+    js/                     #   Code-node JavaScript + unit tests
+  capsules/<client>/        # everything client-specific: capsule.json, prompts, schemas, replies, seed, fixtures, test emails
+  workflows/<client>.json   # generated n8n workflows (no credentials)
+  scripts/                  # build_workflow, seed, reset_demo, e2e, check_workflow, make_walkthrough
+  db/init.sql               # email log, metrics, VAT white list cache
+  docs/                     # CAPSULE.md, walkthrough video
+  .agent/                   # harness: verify (fast/full), hooks, mistakes ledger
 ```
 
 ## Milestones

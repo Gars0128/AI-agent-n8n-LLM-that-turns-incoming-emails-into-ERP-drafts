@@ -12,6 +12,8 @@ Nothing is ever sent, submitted or paid automatically. A human approves every st
 
 Demo company: *TermoHurt Sp. z o.o.*, a fictional Polish wholesaler of heat pumps. All companies, tax IDs (NIP) and bank accounts are invented.
 
+The same core serves any client: each use case is a **capsule** (a config folder). A second capsule, an accounting office's cost-invoice register, ships as proof. See [Capsules](#capsules-one-core-many-clients).
+
 ```mermaid
 flowchart LR
   A[Gmail<br/>new email + PDF] --> B[n8n: PDF → text]
