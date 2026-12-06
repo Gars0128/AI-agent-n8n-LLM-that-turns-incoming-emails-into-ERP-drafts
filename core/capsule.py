@@ -12,6 +12,8 @@ CAPSULES = ROOT / "capsules"
 CHECKS = set(re.findall(r"^  (\w+)\(ctx, c\)", (ROOT / "core/js/checks.js").read_text(encoding="utf-8"), re.M))
 TARGET_ADAPTERS = {"erpnext", "pgtable"}
 INTAKE_ADAPTERS = {"gmail"}
+# Default idempotency key (ADR-001): every target document carries the e-mail it came from, so a re-run finds it instead of creating a second one.
+KEY_FIELD = "inbox_message_id"
 
 
 class CapsuleError(SystemExit):
@@ -31,6 +33,10 @@ def load(name):
     problems = validate(c)
     if problems:
         raise CapsuleError(f"capsule {name!r} is invalid:\n  " + "\n  ".join(problems))
+    for t in c["types"].values():  # the key is looked up before every create and written into the document
+        act = t["act"]
+        act.setdefault("dedupe", {KEY_FIELD: "$email.message_id"})
+        act["map"] = {**act["map"], **act["dedupe"]}
     return c
 
 

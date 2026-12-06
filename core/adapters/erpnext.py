@@ -11,6 +11,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from core.capsule import KEY_FIELD
 from core.n8n import CONTINUE, code, http, if_true, manual, node
 
 CRED = {"erpNextApi": {"id": "erpnextLocal0001", "name": "ERPNext local"}}
@@ -31,25 +32,21 @@ def lookup(name, cfg, t):
 
 
 def act(lane, label, act_cfg, t, prepare):
-    """Nodes after "prepare". Returns (exits, result_cfg): exits are the nodes that feed the result node."""
+    """Nodes after "prepare". Returns (exits, result_cfg): exits are the nodes that feed the result node.
+
+    Every create is preceded by a find on the capsule's dedupe key (ADR-001): a re-run after a lost response reuses the draft.
+    """
     doctype, base = act_cfg["doctype"], f"{t['url']}/api/resource"
-    cfg = {"doc_label": doctype, "id_path": "data.name", "nodes": {"prepare": prepare}}
-    exits = []
-    if act_cfg.get("dedupe"):  # e.g. one Lead per e-mail address: reuse it instead of creating a second one
-        find = lane.put(_http(f"{label} · find {doctype}", "GET",
-                              f"={{{{ '{base}/{q(doctype)}?fields=' + encodeURIComponent('[\"name\"]') + '&filters=' + "
-                              f"encodeURIComponent(JSON.stringify(Object.entries($json.dedupe || {{}}).map(([k, v]) => [k, '=', v]))) }}}}"))
-        exists = lane.put(if_true(f"{label} · exists?", "={{ ($json.data || []).length > 0 && !$('" + prepare + "').first().json.error }}"))
-        lane.g.link(prepare, find)
-        lane.g.link(find, exists)
-        exits.append((exists, 0))
-        cfg["nodes"]["find"] = find
-        before, out = exists, 1
-    else:
-        before, out = prepare, 0
+    find = lane.put(_http(f"{label} · find {doctype}", "GET",
+                          f"={{{{ '{base}/{q(doctype)}?fields=' + encodeURIComponent('[\"name\"]') + '&filters=' + "
+                          f"encodeURIComponent(JSON.stringify(Object.entries($json.dedupe || {{}}).map(([k, v]) => [k, '=', v]))) }}}}"))
+    exists = lane.put(if_true(f"{label} · exists?", "={{ ($json.data || []).length > 0 && !$('" + prepare + "').first().json.error }}"))
+    lane.g.link(prepare, find)
+    lane.g.link(find, exists)
     create = lane.put(_http(f"{label} · create {doctype}", "POST", f"{base}/{q(doctype)}", "={{ JSON.stringify($('" + prepare + "').first().json.doc) }}", **CONTINUE))
-    lane.g.link(before, create, out)
-    cfg["nodes"]["create"] = create
+    lane.g.link(exists, create, 1)
+    exits = [(exists, 0)]
+    cfg = {"doc_label": doctype, "id_path": "data.name", "nodes": {"prepare": prepare, "find": find, "create": create}}
     hold = act_cfg.get("hold")
     if not hold:
         return exits + [(create, 0)], cfg
@@ -132,6 +129,9 @@ def seed(c, t, seed_data, env_file):
                                          "stock_uom": it["stock_uom"], "standard_rate": it["rate"], "is_stock_item": it.get("is_stock_item", 1)})
     for cu in seed_data.get("customers", []):
         ensure("Customer", cu["customer_name"], {"customer_name": cu["customer_name"], "customer_type": "Company", "tax_id": cu["tax_id"] or None})
+    for dt in sorted({a["act"]["doctype"] for a in c["types"].values() if KEY_FIELD in a["act"]["dedupe"] and a["act"]["target"] in _targets(c, t)}):
+        ensure("Custom Field", f"{dt}-{KEY_FIELD}", {"dt": dt, "fieldname": KEY_FIELD, "label": "Inbox message id", "fieldtype": "Data",
+                                                     "read_only": 1, "no_copy": 1, "search_index": 1})
     for s in seed_data.get("suppliers", []):
         ensure("Supplier", s["supplier_name"], {"supplier_name": s["supplier_name"], "supplier_type": "Company", "tax_id": s["tax_id"] or None})
     lines = env_file.read_text(encoding="utf-8").splitlines() if env_file.exists() else []

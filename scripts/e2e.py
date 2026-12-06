@@ -43,20 +43,39 @@ def run(cmd, **kw):
     return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", env=ENV, check=True, cwd=ROOT, **kw).stdout
 
 
+def run_test_emails(c):
+    """One run of the capsule's test emails through the live workflow; returns the `n8n execute` output."""
+    build = [PY, "scripts/build_workflow.py", "--capsule", c["name"]]
+    run(build + ["--cli-start", "Test: run test emails"])
+    try:
+        return run(N8N_CLI + [f"--id={workflow_id(c)}"], timeout=600)
+    finally:
+        run(build)  # leave the canonical workflow imported
+
+
+def logged(c):
+    rows = psql("select message_id, coalesce(type,''), status, coalesce(erp_doc,''), duration_ms, coalesce(note,'') "
+                "from email_log where capsule = :'c'", "-At", "-v", f"c={c['name']}")
+    return {r[0]: r for r in (l.split("|") for l in rows.splitlines() if l)}
+
+
+def lost_response(c, got):
+    """ADR-001: the target saved the document but its response was lost (timeout), so the log says error. A re-run must reuse it."""
+    mid, doc = next((m, r[3]) for m, r in got.items() if r[3])
+    psql("update email_log set status = 'error', erp_doc = null where capsule = :'c' and message_id = :'m'",
+         "-v", f"c={c['name']}", "-v", f"m={mid}")
+    run_test_emails(c)
+    again = logged(c)[mid][3]
+    return [] if again == doc else [f"{mid}: re-run after a lost response gave {again or 'no document'!r}, not the same {doc!r}: duplicate"]
+
+
 def e2e(c):
     cases = cap.tests(c)
     reset(c)
-    build = [PY, "scripts/build_workflow.py", "--capsule", c["name"]]
-    run(build + ["--cli-start", "Test: run test emails"])
     t = time.time()
-    try:
-        out = run(N8N_CLI + [f"--id={workflow_id(c)}"], timeout=600)
-    finally:
-        run(build)  # leave the canonical workflow imported
+    out = run_test_emails(c)
     took = time.time() - t
-    rows = psql("select message_id, coalesce(type,''), status, coalesce(erp_doc,''), duration_ms, coalesce(note,'') "
-                "from email_log where capsule = :'c'", "-At", "-v", f"c={c['name']}")
-    got = {r[0]: r for r in (l.split("|") for l in rows.splitlines() if l)}
+    got = logged(c)
     fails = []
     for case in cases:
         mid, r = case["message_id"], got.get(case["message_id"])
@@ -75,7 +94,8 @@ def e2e(c):
             fails.append(f"{mid}: note does not mention {case['expected_note']!r} ({note[:120]})")
         if int(ms or 0) > BUDGET_MS:
             fails.append(f"{mid}: {ms} ms, over the {BUDGET_MS // 1000} s budget")
-    return fails, f"{c['name']}: {len(cases)} emails, {took:.0f} s; {llm_usage(out, len(cases))}"
+    fails += lost_response(c, got)
+    return fails, f"{c['name']}: {len(cases)} emails, {took:.0f} s; {llm_usage(out, len(cases))}; re-run after a lost response reused the document"
 
 
 def main():

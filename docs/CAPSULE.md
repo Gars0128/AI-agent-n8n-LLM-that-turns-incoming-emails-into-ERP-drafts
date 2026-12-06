@@ -105,8 +105,10 @@ Empty values are left out, so the target system's defaults apply.
 
 | Adapter | `act` options | Result |
 |---|---|---|
-| `erpnext` | `doctype`, `map`, optional `dedupe` (reuse an existing record), optional `hold` (`tag` + `comment` template) | A **draft** document; never submitted |
-| `pgtable` | `table`, `map` (lower_snake_case keys become text columns) | One row; `seed.py` creates the table |
+| `erpnext` | `doctype`, `map`, optional `dedupe` (fields that identify the record; default `inbox_message_id` = the e-mail's id, a custom field `seed.py` adds), optional `hold` (`tag` + `comment` template) | A **draft** document; never submitted |
+| `pgtable` | `table`, `map` (lower_snake_case keys become text columns), optional `dedupe` (same default) | One row; `seed.py` creates the table |
+
+Every adapter looks the `dedupe` key up before it creates anything, so re-running an e-mail whose response was lost reuses the document instead of making a second one (ADR-001).
 
 A new target system (for example Google Sheets, Odoo or Subiekt) is one new adapter module. It must provide `act`, `lookup`, `seed`, `credential` and `reset`, plus an entry in `core/pipeline.py: TARGETS` and in `core/capsule.py: TARGET_ADAPTERS`. Capsules then use it by name.
 

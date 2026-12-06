@@ -17,10 +17,14 @@ def _cols(act_cfg):
 
 
 def act(lane, label, act_cfg, t, prepare):
-    cols = _cols(act_cfg)
+    """Insert only if no row has the dedupe key yet, in one statement (ADR-001): a re-run reuses the row."""
+    cols, table = _cols(act_cfg), act_cfg["table"]
     params = ", ".join(f"$('{prepare}').first().json.doc[{c!r}] ?? null" for c in cols)
-    insert = lane.put(pg(f"{label} · insert row", f"insert into {act_cfg['table']} ({', '.join(cols)}) "
-                         f"values ({', '.join(f'${i + 1}' for i in range(len(cols)))}) returning id",
+    key = " and ".join(f"{k} = ${cols.index(k) + 1}" for k in act_cfg["dedupe"])
+    insert = lane.put(pg(f"{label} · insert row",
+                         f"with found as (select id from {table} where {key} order by id limit 1), "
+                         f"ins as (insert into {table} ({', '.join(cols)}) select {', '.join(f'${i + 1}' for i in range(len(cols)))} "
+                         "where not exists (select 1 from found) returning id) select id from found union all select id from ins",
                          f"={{{{ [{params}] }}}}", **CONTINUE))
     lane.g.link(prepare, insert)
     return [(insert, 0)], {"doc_label": f"row {act_cfg['table']}", "id_path": "id", "nodes": {"prepare": prepare, "create": insert}}

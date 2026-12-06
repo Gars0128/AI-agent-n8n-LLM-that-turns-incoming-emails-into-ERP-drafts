@@ -41,6 +41,9 @@ def problems(wf):
         # Retries only on idempotent calls: a retried POST can create a duplicate draft.
         if n["type"].endswith("httpRequest") and n.get("retryOnFail") and p.get("method", "GET") not in ("GET", "PUT"):
             errors.append(f"{n['name']!r} retries a {p.get('method')}: duplicates on timeout")
+        # ADR-001: a create without a find on the idempotency key duplicates the document when a lost response is re-run.
+        if " · create " in n["name"] and n["name"].replace(" · create ", " · find ") not in nodes:
+            errors.append(f"{n['name']!r} has no find on the dedupe key before it: a re-run duplicates the document")
         # No secrets (hard rule 3): credentials are referenced by id only.
         if any(set(c) - {"id", "name"} for c in (n.get("credentials") or {}).values()):
             errors.append(f"{n['name']!r} embeds credential data")
@@ -90,6 +93,7 @@ def self_test():
         "sends email": lambda w: w["nodes"].append(node(type="n8n-nodes-base.gmail", parameters={"operation": "send"})),
         "drafts only": lambda w: w["nodes"].append(node(parameters={"url": "http://erp/api/method/frappe.client.submit"})),
         "duplicates on timeout": lambda w: w["nodes"].append(node(type="n8n-nodes-base.httpRequest", retryOnFail=True, parameters={"method": "POST"})),
+        "re-run duplicates": lambda w: w["nodes"].append(node(name="Order · create Thing", type="n8n-nodes-base.httpRequest", parameters={"method": "POST"})),
         "embeds credential": lambda w: w["nodes"].append(node(credentials={"t": {"id": "1", "data": "k"}})),
         "secret": lambda w: w["nodes"].append(node(parameters={"h": "token 0123456789abcdef:0123456789abcdef"})),
     }
