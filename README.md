@@ -218,7 +218,7 @@ Production executions run one at a time (`N8N_CONCURRENCY_PRODUCTION_LIMIT=1`), 
 
 I built it with Claude Code as the coding agent, in a harness that follows Lauren Tan's approach: a check beats a prompt.
 `node .agent/verify.mjs fast` (unit + workflow contract) must be green before the agent may call a change done, and `full` adds the live end-to-end run.
-Every mistake the agent made goes into [`.agent/mistakes.md`](.agent/mistakes.md) and ends as an automated check or a design change. For example, a retried POST that duplicated ERP drafts is now a contract rule. Each rule has a self-test that shows it failing.
+Every mistake the agent made goes into [`.agent/mistakes.md`](.agent/mistakes.md) and ends as an automated check or a design change. For example, a retried POST that duplicated ERP drafts is now a contract rule. Each rule has a self-test that shows it failing. The four biggest of these are written up as architecture decisions in [`docs/decisions/`](docs/decisions/).
 
 ## Known limits
 
